@@ -28,6 +28,8 @@ alwaysApply: false
 
 `GET /health` 不使用这层结构，响应以骨架规格为准。
 
+`GET /api/v1/paper-files/{file_id}/content` 成功时返回 `application/pdf` 原始字节，不使用 JSON 包装；它的错误响应仍使用上述统一结构。
+
 判据：新增业务接口的响应字段与上面四个一致，不另做一套。
 
 ## 错误码

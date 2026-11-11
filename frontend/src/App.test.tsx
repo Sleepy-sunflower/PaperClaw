@@ -53,6 +53,11 @@ describe("user login", () => {
             { status: 200 },
           );
         }
+        if (String(url).endsWith("/api/v1/paper-files")) {
+          return new Response(JSON.stringify({ code: "ok", data: [] }), {
+            status: 200,
+          });
+        }
         return new Response(
           JSON.stringify({
             code: "ok",
@@ -65,13 +70,21 @@ describe("user login", () => {
       }),
     );
     renderAt("/login");
-    expect(screen.getByText("用户名：1 至 32 个字符，只含小写字母、数字和连字符。")).toBeTruthy();
+    expect(
+      screen.getByText("用户名：1 至 32 个字符，只含小写字母、数字和连字符。"),
+    ).toBeTruthy();
     expect(screen.getByText("密码：1 至 72 个字符。")).toBeTruthy();
     expect(screen.getByRole("form", { name: "注册" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "文献引路" })).toBeNull();
     const form = screen.getByRole("form", { name: "登录" });
-    await user.type(form.querySelector('input[name="username"]') as HTMLInputElement, "reader-one");
-    await user.type(form.querySelector('input[name="password"]') as HTMLInputElement, "password1");
+    await user.type(
+      form.querySelector('input[name="username"]') as HTMLInputElement,
+      "reader-one",
+    );
+    await user.type(
+      form.querySelector('input[name="password"]') as HTMLInputElement,
+      "password1",
+    );
     await user.click(screen.getByRole("button", { name: "登录" }));
     expect(await screen.findByText("reader-one")).toBeTruthy();
     expect(screen.getByText("还没有文献。")).toBeTruthy();
@@ -85,14 +98,29 @@ describe("user login", () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(JSON.stringify({ code: "unauthenticated" }), { status: 401 })),
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ code: "unauthenticated" }), {
+            status: 401,
+          }),
+      ),
     );
     renderAt("/login");
     const form = screen.getByRole("form", { name: "登录" });
-    await user.type(form.querySelector('input[name="username"]') as HTMLInputElement, "reader-one");
-    await user.type(form.querySelector('input[name="password"]') as HTMLInputElement, "wrong-password");
+    await user.type(
+      form.querySelector('input[name="username"]') as HTMLInputElement,
+      "reader-one",
+    );
+    await user.type(
+      form.querySelector('input[name="password"]') as HTMLInputElement,
+      "wrong-password",
+    );
     await user.click(screen.getByRole("button", { name: "登录" }));
-    expect(screen.getByText("登录没有成功。用户名或密码不正确。按上面的规则重新输入后再试。")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "登录没有成功。用户名或密码不正确。按上面的规则重新输入后再试。",
+      ),
+    ).toBeTruthy();
     expect(screen.getByTestId("location").textContent).toBe("/login");
   });
 
@@ -109,10 +137,18 @@ describe("user login", () => {
     );
     renderAt("/login");
     const form = screen.getByRole("form", { name: "登录" });
-    await user.type(form.querySelector('input[name="username"]') as HTMLInputElement, "reader-one");
-    await user.type(form.querySelector('input[name="password"]') as HTMLInputElement, "password1");
+    await user.type(
+      form.querySelector('input[name="username"]') as HTMLInputElement,
+      "reader-one",
+    );
+    await user.type(
+      form.querySelector('input[name="password"]') as HTMLInputElement,
+      "password1",
+    );
     await user.click(screen.getByRole("button", { name: "登录" }));
-    expect(await screen.findByText("登录没有成功。网络可能中断。留在此页再试。")).toBeTruthy();
+    expect(
+      await screen.findByText("登录没有成功。网络可能中断。留在此页再试。"),
+    ).toBeTruthy();
     expect(screen.queryByText("正在登录。")).toBeNull();
     expect(screen.getByTestId("location").textContent).toBe("/login");
     expect(localStorage.getItem("paperclaw.token")).toBeNull();
@@ -131,10 +167,18 @@ describe("user login", () => {
     );
     renderAt("/login");
     const form = screen.getByRole("form", { name: "注册" });
-    await user.type(form.querySelector('input[name="username"]') as HTMLInputElement, "reader-one");
-    await user.type(form.querySelector('input[name="password"]') as HTMLInputElement, "password1");
+    await user.type(
+      form.querySelector('input[name="username"]') as HTMLInputElement,
+      "reader-one",
+    );
+    await user.type(
+      form.querySelector('input[name="password"]') as HTMLInputElement,
+      "password1",
+    );
     await user.click(screen.getByRole("button", { name: "注册" }));
-    expect(await screen.findByText("注册没有成功。网络可能中断。留在此页再试。")).toBeTruthy();
+    expect(
+      await screen.findByText("注册没有成功。网络可能中断。留在此页再试。"),
+    ).toBeTruthy();
     expect(screen.queryByText("正在注册。")).toBeNull();
     expect(screen.getByTestId("location").textContent).toBe("/login");
   });
@@ -158,7 +202,12 @@ describe("user login", () => {
       vi.fn(async (_url: string, init?: RequestInit) => {
         if (init?.method === "DELETE") {
           return new Response(
-            JSON.stringify({ code: "ok", message: "", data: null, request_id: "r" }),
+            JSON.stringify({
+              code: "ok",
+              message: "",
+              data: null,
+              request_id: "r",
+            }),
             { status: 200 },
           );
         }
@@ -209,7 +258,9 @@ describe("user login", () => {
     const offline = renderAt("/library");
     expect(await screen.findByText("reader-one")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "登出" }));
-    expect(await screen.findByText("登出没有成功。网络可能中断。留在此页再试。")).toBeTruthy();
+    expect(
+      await screen.findByText("登出没有成功。网络可能中断。留在此页再试。"),
+    ).toBeTruthy();
     expect(screen.getByTestId("location").textContent).toBe("/library");
     expect(localStorage.getItem("paperclaw.token")).toBe("token-1");
     offline.unmount();
@@ -219,7 +270,9 @@ describe("user login", () => {
       "fetch",
       vi.fn(async (_url: string, init?: RequestInit) => {
         if (init?.method === "DELETE") {
-          return new Response(JSON.stringify({ code: "unavailable" }), { status: 500 });
+          return new Response(JSON.stringify({ code: "unavailable" }), {
+            status: 500,
+          });
         }
         return currentUser.clone();
       }),
@@ -227,7 +280,9 @@ describe("user login", () => {
     renderAt("/library");
     expect(await screen.findByText("reader-one")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "登出" }));
-    expect(await screen.findByText("登出没有成功。网络可能中断。留在此页再试。")).toBeTruthy();
+    expect(
+      await screen.findByText("登出没有成功。网络可能中断。留在此页再试。"),
+    ).toBeTruthy();
     expect(screen.getByTestId("location").textContent).toBe("/library");
     expect(localStorage.getItem("paperclaw.token")).toBe("token-1");
   });

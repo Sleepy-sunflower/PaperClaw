@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import struct
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -47,9 +49,18 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(401)
             self.end_headers()
             return
+        block_file = os.environ.get("PAPERCLAW_STUB_BLOCK_FILE")
+        if block_file:
+            marker = Path(block_file)
+            deadline = time.monotonic() + 30
+            while marker.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
         digest = hashlib.sha256(str(body.get("input", "")).encode()).digest()
         seed = struct.unpack(">Q", digest[:8])[0]
-        values = [((seed * (index + 1) * 2654435761) % 1000) / 500.0 - 1.0 for index in range(DIM)]
+        values = [
+            ((seed * (index + 1) * 2654435761) % 1000) / 500.0 - 1.0
+            for index in range(DIM)
+        ]
         payload = json.dumps(
             {"data": [{"embedding": values, "index": 0}], "model": body.get("model")}
         ).encode()

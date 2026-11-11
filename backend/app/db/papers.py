@@ -31,6 +31,17 @@ class PaperView(TypedDict):
     filename: str
 
 
+class UploadedFileView(TypedDict):
+    """文件管理列表的一条上传记录。"""
+
+    id: str
+    filename: str
+    size_bytes: int
+    page_count: int | None
+    created_at: str
+    status: str
+
+
 def insert_task(
     database_url: str,
     user_id: str,
@@ -75,8 +86,7 @@ def find_task_by_content(
 def claim_next_task(database_url: str) -> TaskRow | None:
     """领取一条任务并改为「处理中」，同时清空日志。没有可领取时返回 None。"""
     with psycopg.connect(database_url) as connection:
-        row = connection.execute(
-            """
+        row = connection.execute("""
             UPDATE ingest_tasks
             SET status = '处理中', log = '{}'
             WHERE id = (
@@ -88,8 +98,7 @@ def claim_next_task(database_url: str) -> TaskRow | None:
                 FOR UPDATE SKIP LOCKED
             )
             RETURNING id, user_id, filename, content_sha256, pdf
-            """
-        ).fetchone()
+            """).fetchone()
         connection.commit()
     if row is None:
         return None
@@ -112,6 +121,25 @@ def append_task_log(database_url: str, task_id: str, entry: str) -> None:
         connection.commit()
 
 
+def set_task_page_count(database_url: str, task_id: str, page_count: int) -> None:
+    """记录实际 PDF 页数；任务已删除时不写入。"""
+    with psycopg.connect(database_url) as connection:
+        connection.execute(
+            "UPDATE ingest_tasks SET page_count = %s WHERE id = %s",
+            (page_count, task_id),
+        )
+        connection.commit()
+
+
+def task_exists(database_url: str, task_id: str) -> bool:
+    """处理进程在发出下一次嵌入请求前检查任务是否仍在。"""
+    with psycopg.connect(database_url) as connection:
+        row = connection.execute(
+            "SELECT 1 FROM ingest_tasks WHERE id = %s", (task_id,)
+        ).fetchone()
+    return row is not None
+
+
 def mark_task_failed(database_url: str, task_id: str) -> None:
     """把任务标为「失败」。"""
     with psycopg.connect(database_url) as connection:
@@ -129,13 +157,19 @@ def store_paper(
     filename: str,
     content_sha256: str,
     chunks: list[tuple[int, str, list[float]]],
-) -> str:
+) -> str | None:
     """在一个事务里写入文献和片段，并把任务改为「已可检索」。
 
     同一用户同一内容已有文献时不再插第二份，只把任务指向已有文献。
-    返回文献标识。
+    返回文献标识。任务已删除时不写入，返回 None。
     """
     with psycopg.connect(database_url) as connection:
+        task = connection.execute(
+            "SELECT 1 FROM ingest_tasks WHERE id = %s AND user_id = %s FOR UPDATE",
+            (task_id, user_id),
+        ).fetchone()
+        if task is None:
+            return None
         existing = connection.execute(
             "SELECT id FROM papers WHERE user_id = %s AND content_sha256 = %s",
             (user_id, content_sha256),
@@ -170,6 +204,71 @@ def store_paper(
         )
         connection.commit()
     return paper_id
+
+
+def list_uploaded_files(database_url: str, user_id: str) -> list[UploadedFileView]:
+    """只取当前用户上传文件的元数据，不读取 PDF 字节。"""
+    with psycopg.connect(database_url) as connection:
+        rows = connection.execute(
+            """
+            SELECT id, filename, octet_length(pdf), page_count, created_at, status
+            FROM ingest_tasks
+            WHERE user_id = %s
+            ORDER BY created_at DESC, id DESC
+            """,
+            (user_id,),
+        ).fetchall()
+    return [
+        {
+            "id": str(row[0]),
+            "filename": str(row[1]),
+            "size_bytes": int(row[2]),
+            "page_count": int(row[3]) if row[3] is not None else None,
+            "created_at": row[4].isoformat(),
+            "status": str(row[5]),
+        }
+        for row in rows
+    ]
+
+
+def read_uploaded_pdf(database_url: str, user_id: str, task_id: str) -> bytes | None:
+    """只读取当前用户的一份原始 PDF。"""
+    with psycopg.connect(database_url) as connection:
+        row = connection.execute(
+            "SELECT pdf FROM ingest_tasks WHERE id = %s AND user_id = %s",
+            (task_id, user_id),
+        ).fetchone()
+    return bytes(row[0]) if row is not None else None
+
+
+def delete_uploaded_file(database_url: str, user_id: str, task_id: str) -> bool:
+    """锁定任务后，原子删除上传及它生成的文献、片段和向量。"""
+    with psycopg.connect(database_url) as connection:
+        row = connection.execute(
+            """
+            SELECT paper_id FROM ingest_tasks
+            WHERE id = %s AND user_id = %s FOR UPDATE
+            """,
+            (task_id, user_id),
+        ).fetchone()
+        if row is None:
+            return False
+        paper_id = row[0]
+        connection.execute(
+            "DELETE FROM ingest_tasks WHERE id = %s AND user_id = %s",
+            (task_id, user_id),
+        )
+        if paper_id is not None:
+            connection.execute(
+                "DELETE FROM chunks WHERE paper_id = %s AND user_id = %s",
+                (paper_id, user_id),
+            )
+            connection.execute(
+                "DELETE FROM papers WHERE id = %s AND user_id = %s",
+                (paper_id, user_id),
+            )
+        connection.commit()
+    return True
 
 
 def _vector_literal(embedding: list[float]) -> str:

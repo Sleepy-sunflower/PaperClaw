@@ -59,6 +59,7 @@
 | `filename` | `text` | 上传时的文件名 |
 | `content_sha256` | `text` | PDF 内容的 SHA-256，同一用户同一内容只有一条任务 |
 | `pdf` | `bytea` | PDF 文件的原始字节 |
+| `page_count` | `integer`，可空 | PDF 的实际页数；尚未解析或解析失败时为空，属于私有文件信息 |
 | `status` | `text` | 只使用「待处理」「处理中」「已可检索」「失败」 |
 | `log` | `text[]` | 按顺序记录的处理步骤：「抽字」「切块」「嵌入」「写入」 |
 | `paper_id` | `uuid` | 写入成功后的文献，对应 `papers.id`；未成功时为空 |

@@ -11,6 +11,17 @@ function jsonResponse(data: unknown, status = 200): Response {
   );
 }
 
+function fileRow(id: string, filename: string) {
+  return {
+    id,
+    filename,
+    size_bytes: 100,
+    page_count: 1,
+    created_at: "2026-11-10T00:00:00+00:00",
+    status: "已可检索",
+  };
+}
+
 function renderLibrary(): ReturnType<typeof render> {
   return render(
     <MemoryRouter initialEntries={["/library"]}>
@@ -19,9 +30,16 @@ function renderLibrary(): ReturnType<typeof render> {
   );
 }
 
-async function uploadFile(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
-  const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-  const file = new File(["%PDF-1.4 in-memory"], name, { type: "application/pdf" });
+async function uploadFile(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+): Promise<void> {
+  const fileInput = document.querySelector(
+    'input[type="file"]',
+  ) as HTMLInputElement;
+  const file = new File(["%PDF-1.4 in-memory"], name, {
+    type: "application/pdf",
+  });
   await user.upload(fileInput, file);
   await user.click(screen.getByRole("button", { name: "上传" }));
 }
@@ -54,7 +72,11 @@ describe("paper ingest library", () => {
         if (path.includes("/api/v1/paper-tasks/")) {
           taskCalls += 1;
           if (taskCalls === 1) {
-            return jsonResponse({ task_id: "t1", status: "处理中", log: ["抽字", "切块"] });
+            return jsonResponse({
+              task_id: "t1",
+              status: "处理中",
+              log: ["抽字", "切块"],
+            });
           }
           ready = true;
           return jsonResponse({
@@ -63,8 +85,8 @@ describe("paper ingest library", () => {
             log: ["抽字", "切块", "嵌入", "写入"],
           });
         }
-        if (path.endsWith("/api/v1/papers")) {
-          return jsonResponse(ready ? [{ id: "p1", filename: "paper.pdf" }] : []);
+        if (path.endsWith("/api/v1/paper-files")) {
+          return jsonResponse(ready ? [fileRow("t1", "paper.pdf")] : []);
         }
         return jsonResponse(null);
       }),
@@ -105,8 +127,8 @@ describe("paper ingest library", () => {
             log: ["抽字", "切块", "嵌入", "写入"],
           });
         }
-        if (path.endsWith("/api/v1/papers")) {
-          return jsonResponse([{ id: "p1", filename: "fast-paper.pdf" }]);
+        if (path.endsWith("/api/v1/paper-files")) {
+          return jsonResponse([fileRow("t1", "fast-paper.pdf")]);
         }
         return jsonResponse(null);
       }),
@@ -126,7 +148,9 @@ describe("paper ingest library", () => {
       },
       { timeout: 3000 },
     );
-    expect(await screen.findByText("fast-paper.pdf", {}, { timeout: 3000 })).toBeTruthy();
+    expect(
+      await screen.findByText("fast-paper.pdf", {}, { timeout: 3000 }),
+    ).toBeTruthy();
   });
 
   test("Scenario: Library shows the uploaded filename", async () => {
@@ -150,8 +174,8 @@ describe("paper ingest library", () => {
             log: ["抽字", "切块", "嵌入", "写入"],
           });
         }
-        if (path.endsWith("/api/v1/papers")) {
-          return jsonResponse(ready ? [{ id: "p1", filename: "my-paper.pdf" }] : []);
+        if (path.endsWith("/api/v1/paper-files")) {
+          return jsonResponse(ready ? [fileRow("t1", "my-paper.pdf")] : []);
         }
         return jsonResponse(null);
       }),
@@ -162,8 +186,12 @@ describe("paper ingest library", () => {
     expect(screen.getByText("还没有文献。")).toBeTruthy();
     await uploadFile(user, "my-paper.pdf");
 
-    expect(await screen.findByText("my-paper.pdf", {}, { timeout: 3000 })).toBeTruthy();
-    await waitFor(() => expect(screen.queryByText("还没有文献。")).toBeNull(), { timeout: 3000 });
+    expect(
+      await screen.findByText("my-paper.pdf", {}, { timeout: 3000 }),
+    ).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText("还没有文献。")).toBeNull(), {
+      timeout: 3000,
+    });
   });
 
   test("Scenario: Filename is shown as text", async () => {
@@ -182,10 +210,14 @@ describe("paper ingest library", () => {
         }
         if (path.includes("/api/v1/paper-tasks/")) {
           ready = true;
-          return jsonResponse({ task_id: "t1", status: "已可检索", log: ["写入"] });
+          return jsonResponse({
+            task_id: "t1",
+            status: "已可检索",
+            log: ["写入"],
+          });
         }
-        if (path.endsWith("/api/v1/papers")) {
-          return jsonResponse(ready ? [{ id: "p1", filename: odd }] : []);
+        if (path.endsWith("/api/v1/paper-files")) {
+          return jsonResponse(ready ? [fileRow("t1", odd)] : []);
         }
         return jsonResponse(null);
       }),
@@ -199,7 +231,7 @@ describe("paper ingest library", () => {
       () => {
         const item = document.querySelector("li");
         expect(item).toBeTruthy();
-        expect(item?.textContent).toBe(odd);
+        expect(item?.querySelector("span")?.textContent).toBe(odd);
       },
       { timeout: 3000 },
     );
@@ -225,7 +257,9 @@ describe("paper ingest library", () => {
       await vi.advanceTimersByTimeAsync(SESSION_TIMEOUT_MS);
     });
 
-    expect(screen.getByText("文献列表没有载入。可能是网络中断。刷新页面再试。")).toBeTruthy();
+    expect(
+      screen.getByText("文献列表没有载入。可能是网络中断。刷新页面再试。"),
+    ).toBeTruthy();
     expect(screen.queryByText("正在读取你的文献。")).toBeNull();
   });
 });

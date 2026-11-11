@@ -64,6 +64,14 @@ python tools/db_inspect.py --project paperclaw-e2e --env-file tests/e2e-compose.
 
 处理进程使用 `.env` 里的 `EMBEDDING_BASE_URL`、`EMBEDDING_API_KEY`、`EMBEDDING_MODEL` 和 `EMBEDDING_DIM`。这些值可以留空，留空时仍能上传，但任务会变为「失败」。密钥只写在本机 `.env` 里，不出现在页面和接口响应中。
 
+## 管理 PDF 文件
+
+文献库列出你所有已接受的 PDF 上传，包括「待处理」「处理中」「已可检索」「失败」。每项显示文件名、原文件大小、页数、上传时间和状态。新文件在处理进程读出页数前，以及旧上传或无法解析页数的文件，会显示「页数待确认」。已可检索文献接口 `GET /api/v1/papers` 仍只列出完成入库的文献。
+
+每项都可以在页面内预览或下载上传时的原 PDF，包括尚在处理或处理失败的文件。读取原文件需要当前登录令牌；没有令牌或用别人的令牌无法读取。
+
+点击「删除」后，页面会要求确认永久删除。确认后，服务端的原 PDF、入库任务、文献和片段一起删除；正在处理的文件也可以删除，处理进程不会把它重新入库。已经下载到你设备上的副本不会被删除。删除后再次上传同一份 PDF 会生成新任务。
+
 ## 测试
 
 在仓库根目录执行。其中一条用例会执行 `docker compose up --build -d`，并检查 http://localhost:8000/health 里数据库为连通。其余需要数据库的用例另起一个测试库，不使用 Compose 里的库。不需要再设置环境变量。需要本机 Docker 已启动，并且 `.env` 已按上一节填好。
@@ -80,3 +88,4 @@ pytest --junitxml=test-reports/junit.xml
 
 数据持久与数据库可视化脚本的端到端验证（注册、上传、`down` 后重新 `up`、再运行 `tools/db_inspect.py`）执行 `python tests/e2e_persistence_and_inspect.py`。它用同一个独立 Compose 项目名，结束时 `down -v` 拆栈，报告写在 `tmp/db-inspect-e2e.txt`。
 
+PDF 文件管理的端到端验证执行 `python -m tests.e2e_pdf_management`，覆盖列表元数据、原件字节、用户隔离、完整删除、重新上传和处理中删除。脚本自动启动并清理独立测试栈及受控桩，报告写在 `tmp/pdf-management-e2e.txt`。这三个端到端脚本共用测试栈和桩端口，请依次运行。

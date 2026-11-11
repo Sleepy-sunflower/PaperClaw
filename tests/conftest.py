@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import time
 from collections.abc import Iterator
@@ -18,6 +19,10 @@ _URL = f"postgresql://paperclaw:{_PASSWORD}@127.0.0.1:{_PORT}/paperclaw_test"
 @pytest.fixture(scope="session")
 def test_database_url() -> Iterator[str]:
     """启动 paperclaw_test，与 Compose 里的应用库不是同一个。"""
+    supplied_url = os.environ.get("PAPERCLAW_TEST_DATABASE_URL")
+    if supplied_url:
+        yield supplied_url
+        return
     subprocess.run(["docker", "rm", "-f", _CONTAINER], check=False, capture_output=True)
     subprocess.run(
         [
@@ -50,7 +55,9 @@ def test_database_url() -> Iterator[str]:
         except Exception:
             time.sleep(1)
     if not ready:
-        subprocess.run(["docker", "rm", "-f", _CONTAINER], check=False, capture_output=True)
+        subprocess.run(
+            ["docker", "rm", "-f", _CONTAINER], check=False, capture_output=True
+        )
         raise RuntimeError("测试数据库没有在 30 秒内就绪")
     yield _URL
     subprocess.run(["docker", "rm", "-f", _CONTAINER], check=False, capture_output=True)
