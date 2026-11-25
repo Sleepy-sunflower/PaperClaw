@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import io
-import os
 import uuid
 from typing import Literal
 
 from pypdf import PdfReader
 
 from app.adapters.embeddings import send_embedding
+from app.config import EMBEDDING_DIMENSION, load_embedding_settings
 from app.db.papers import (
     append_task_log,
     claim_next_task,
@@ -29,7 +29,6 @@ from app.db.papers import (
 )
 
 MAX_UPLOAD_BYTES = 20971520
-_REQUIRED_DIM = 2048
 _WINDOW = 400
 _STEP = 320
 
@@ -142,7 +141,7 @@ def _process(database_url: str, task: dict[str, object]) -> None:
     append_task_log(database_url, task_id, "抽字")
     pieces = _chunk_pages(pages)
     append_task_log(database_url, task_id, "切块")
-    settings = _embedding_settings()
+    settings = load_embedding_settings()
     if settings is None:
         mark_task_failed(database_url, task_id)
         return
@@ -158,7 +157,7 @@ def _process(database_url: str, task: dict[str, object]) -> None:
     except Exception:
         mark_task_failed(database_url, task_id)
         return
-    if any(len(vector) != _REQUIRED_DIM for _, _, vector in chunks):
+    if any(len(vector) != EMBEDDING_DIMENSION for _, _, vector in chunks):
         mark_task_failed(database_url, task_id)
         return
     append_task_log(database_url, task_id, "嵌入")
@@ -196,22 +195,6 @@ def _chunk_pages(pages: list[tuple[int, str]]) -> list[tuple[int, str]]:
                 break
             start += _STEP
     return pieces
-
-
-def _embedding_settings() -> tuple[str, str, str] | None:
-    """读取嵌入配置。缺失或维度不是 2048 时返回 None，不调用嵌入接口。"""
-    base_url = os.environ.get("EMBEDDING_BASE_URL", "").strip()
-    api_key = os.environ.get("EMBEDDING_API_KEY", "").strip()
-    model = os.environ.get("EMBEDDING_MODEL", "").strip()
-    dim = os.environ.get("EMBEDDING_DIM", "").strip()
-    if not base_url or not api_key or not model:
-        return None
-    try:
-        if int(dim) != _REQUIRED_DIM:
-            return None
-    except ValueError:
-        return None
-    return base_url, api_key, model
 
 
 def _is_uuid(value: str) -> bool:

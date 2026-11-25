@@ -15,6 +15,8 @@ alwaysApply: true
 
 文件管理接口 `GET /api/v1/paper-files`、`GET /api/v1/paper-files/{file_id}/content` 和 `DELETE /api/v1/paper-files/{file_id}` 只允许当前 Bearer 令牌对应的用户调用。单文件读取和删除必须核对该上传的 `user_id`；他人的文件与不存在的文件同样返回 `not_found`。
 
+`GET /api/v1/search` 只允许持有效 Bearer 令牌的用户检索本人已入库的片段。检索响应禁止缓存，日志不记录查询文本。
+
 判据：新建一个尚未登记的接口并访问，请求失败。不带 `Authorization` 调用文献列表，请求被拒绝，响应里没有文献标题或正文。
 
 ## 逐资源授权

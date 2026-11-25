@@ -13,6 +13,7 @@ export function LoginPage(): JSX.Element {
 
   async function onLogin(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (loginStatus === "loading") return;
     const form = new FormData(event.currentTarget);
     setLoginStatus("loading");
     setLoginError("");
@@ -33,7 +34,9 @@ export function LoginPage(): JSX.Element {
     }
     if (!response.ok) {
       setLoginStatus("error");
-      setLoginError("登录没有成功。用户名或密码不正确。按上面的规则重新输入后再试。");
+      setLoginError(
+        "登录没有成功。用户名或密码不正确。按上面的规则重新输入后再试。",
+      );
       return;
     }
     const body = (await response.json()) as { data: { token: string } };
@@ -43,6 +46,7 @@ export function LoginPage(): JSX.Element {
 
   async function onRegister(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (registerStatus === "loading") return;
     const form = new FormData(event.currentTarget);
     setRegisterStatus("loading");
     setRegisterError("");
@@ -75,35 +79,88 @@ export function LoginPage(): JSX.Element {
   }
 
   return (
-    <>
-      <p>用户名：1 至 32 个字符，只含小写字母、数字和连字符。</p>
-      <p>密码：1 至 72 个字符。</p>
-      <form aria-label="注册" onSubmit={onRegister}>
-        <label>
-          用户名
-          <input name="username" />
-        </label>
-        <label>
-          密码
-          <input name="password" type="password" />
-        </label>
-        <button type="submit">注册</button>
-        {registerStatus === "loading" ? <p>正在注册。</p> : null}
-        {registerStatus === "error" ? <p>{registerError}</p> : null}
-      </form>
-      <form aria-label="登录" onSubmit={onLogin}>
-        <label>
-          用户名
-          <input name="username" />
-        </label>
-        <label>
-          密码
-          <input name="password" type="password" />
-        </label>
-        <button type="submit">登录</button>
-        {loginStatus === "loading" ? <p>正在登录。</p> : null}
-        {loginStatus === "error" ? <p>{loginError}</p> : null}
-      </form>
-    </>
+    <main className="auth-page">
+      <header className="auth-intro">
+        <span className="eyebrow muted">从一份文献，开始新的理解</span>
+        <h1>欢迎回来</h1>
+        <p>登录，继续整理你的文献与阅读。</p>
+      </header>
+      <div className="auth-forms">
+        <form className="panel auth-form" aria-label="登录" onSubmit={onLogin}>
+          <h2>登录</h2>
+          <p>打开属于你的文献库。</p>
+          <label>
+            用户名
+            <input
+              name="username"
+              autoComplete="username"
+              aria-describedby="account-rules"
+            />
+          </label>
+          <label>
+            密码
+            <input
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              aria-describedby="account-rules"
+            />
+          </label>
+          <button
+            className="button-primary"
+            type="submit"
+            disabled={loginStatus === "loading"}
+          >
+            登录
+          </button>
+          {loginStatus === "loading" ? <p role="status">正在登录。</p> : null}
+          {loginStatus === "error" ? (
+            <div className="feedback feedback-error" role="alert">
+              {loginError}
+            </div>
+          ) : null}
+        </form>
+        <form
+          className="panel auth-form"
+          aria-label="注册"
+          onSubmit={onRegister}
+        >
+          <h2>初次使用？</h2>
+          <p>创建一个账号，建立个人文献库。</p>
+          <label>
+            用户名
+            <input
+              name="username"
+              autoComplete="username"
+              aria-describedby="account-rules"
+            />
+          </label>
+          <label>
+            密码
+            <input
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              aria-describedby="account-rules"
+            />
+          </label>
+          <button type="submit" disabled={registerStatus === "loading"}>
+            注册
+          </button>
+          {registerStatus === "loading" ? (
+            <p role="status">正在注册。</p>
+          ) : null}
+          {registerStatus === "error" ? (
+            <div className="feedback feedback-error" role="alert">
+              {registerError}
+            </div>
+          ) : null}
+        </form>
+      </div>
+      <div className="auth-rules" id="account-rules">
+        <p>用户名：1 至 32 个字符，只含小写字母、数字和连字符。</p>
+        <p>密码：1 至 72 个字符。</p>
+      </div>
+    </main>
   );
 }

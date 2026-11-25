@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 import psycopg
 
@@ -29,6 +29,18 @@ class PaperView(TypedDict):
 
     id: str
     filename: str
+
+
+class PassageHit(TypedDict):
+    """检索命中的片段和可用于打开原件的出处。"""
+
+    chunk_id: str
+    paper_id: str
+    file_id: str
+    filename: str
+    page: int
+    excerpt: str
+    cosine_similarity: NotRequired[float]
 
 
 class UploadedFileView(TypedDict):
@@ -329,3 +341,94 @@ def find_paper_for_user(
     if row is None:
         return None
     return {"id": str(row[0]), "filename": str(row[1])}
+
+
+_READY_PASSAGES = """
+    FROM chunks AS c
+    JOIN papers AS p ON p.id = c.paper_id
+    JOIN ingest_tasks AS t ON t.paper_id = p.id
+    WHERE c.user_id = %(user_id)s AND p.user_id = %(user_id)s
+      AND t.user_id = %(user_id)s AND t.status = '已可检索'
+"""
+_PASSAGE_COLUMNS = """
+    c.id AS chunk_id, p.id AS paper_id, t.id AS file_id,
+    t.filename, c.page, c.content AS excerpt
+"""
+_PASSAGE_ORDER = "paper_id, page, chunk_id"
+_SEARCH_LIMIT = 5
+
+
+def search_keyword_passages(
+    database_url: str,
+    user_id: str,
+    terms: list[str],
+) -> list[PassageHit]:
+    """在同一个片段内逐词做大小写不敏感的字面匹配。"""
+    patterns = []
+    for term in terms:
+        escaped = term.replace("\\", r"\\").replace("%", r"\%").replace("_", r"\_")
+        patterns.append(f"%{escaped}%")
+    return _read_passage_hits(
+        database_url,
+        f"""
+        SELECT {_PASSAGE_COLUMNS}
+        {_READY_PASSAGES}
+          AND c.content ILIKE ALL (%(patterns)s::text[])
+        ORDER BY {_PASSAGE_ORDER}
+        LIMIT %(limit)s
+        """,
+        {"user_id": user_id, "patterns": patterns, "limit": _SEARCH_LIMIT},
+    )
+
+
+def search_vector_passages(
+    database_url: str,
+    user_id: str,
+    embedding: list[float],
+) -> list[PassageHit]:
+    """在用户已入库的片段内按余弦距离检索。"""
+    return _read_passage_hits(
+        database_url,
+        f"""
+        WITH scored AS (
+            SELECT {_PASSAGE_COLUMNS},
+                   c.embedding <=> %(embedding)s::vector AS distance
+            {_READY_PASSAGES}
+        )
+        SELECT chunk_id, paper_id, file_id, filename, page, excerpt,
+               1.0 - distance AS cosine_similarity
+        FROM scored
+        WHERE distance <= 0.70
+        ORDER BY distance, {_PASSAGE_ORDER}
+        LIMIT %(limit)s
+        """,
+        {
+            "user_id": user_id,
+            "embedding": _vector_literal(embedding),
+            "limit": _SEARCH_LIMIT,
+        },
+    )
+
+
+def _read_passage_hits(
+    database_url: str,
+    query: str,
+    parameters: dict[str, object],
+) -> list[PassageHit]:
+    """查询出处字段，并把 UUID 转成接口使用的字符串。"""
+    with psycopg.connect(database_url) as connection:
+        rows = connection.execute(query, parameters).fetchall()
+    hits: list[PassageHit] = []
+    for chunk_id, paper_id, file_id, filename, page, excerpt, *similarity in rows:
+        hit: PassageHit = {
+            "chunk_id": str(chunk_id),
+            "paper_id": str(paper_id),
+            "file_id": str(file_id),
+            "filename": filename,
+            "page": page,
+            "excerpt": excerpt,
+        }
+        if similarity:
+            hit["cosine_similarity"] = similarity[0]
+        hits.append(hit)
+    return hits

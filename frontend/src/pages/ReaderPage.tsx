@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { clearToken, readToken } from "../auth";
+import { DocumentIcon, Feedback } from "../components/Presentation";
 
 export function ReaderPage(): JSX.Element {
   const token = readToken();
@@ -42,7 +43,32 @@ export function ReaderPage(): JSX.Element {
     return <Navigate to="/login" replace />;
   }
   if (failed) {
-    return <p>阅读助手没有载入。可能是网络中断。刷新页面再试。</p>;
+    return (
+      <Feedback error>
+        阅读助手没有载入。可能是网络中断。刷新页面再试。
+      </Feedback>
+    );
   }
-  return <p>还没有提问。</p>;
+  return (
+    <div className="page">
+      <header className="page-header">
+        <div>
+          <span className="eyebrow muted">在阅读中，找到自己的理解</span>
+          <h2>阅读助手</h2>
+          <p>从原文出发，让每个问题有据可循。</p>
+        </div>
+      </header>
+      <section
+        className="panel empty-state reader-empty"
+        aria-label="阅读助手状态"
+      >
+        <span className="empty-icon">
+          <DocumentIcon />
+        </span>
+        <h3>还没有提问。</h3>
+        <p>提问功能尚未开放。你可以先在文献库整理和预览文献。</p>
+        <Link to="/library">返回文献库 →</Link>
+      </section>
+    </div>
+  );
 }

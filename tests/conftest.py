@@ -9,6 +9,11 @@ from collections.abc import Iterator
 
 import psycopg
 import pytest
+from fastapi.testclient import TestClient
+
+from app.db.migrate import migrate_up
+from app.main import create_app
+from tests.paper_helpers import reset_database
 
 _CONTAINER = "paperclaw-pytest-pg"
 _PORT = "54329"
@@ -61,3 +66,20 @@ def test_database_url() -> Iterator[str]:
         raise RuntimeError("测试数据库没有在 30 秒内就绪")
     yield _URL
     subprocess.run(["docker", "rm", "-f", _CONTAINER], check=False, capture_output=True)
+
+
+@pytest.fixture
+def retrieval_client(monkeypatch, test_database_url: str) -> Iterator[TestClient]:
+    """每个检索场景使用独立测试库和受控嵌入配置。"""
+    migrate_up(test_database_url)
+    reset_database(test_database_url)
+    monkeypatch.setenv("DATABASE_URL", test_database_url)
+    monkeypatch.setenv("EMBEDDING_BASE_URL", "https://private-embedding.example")
+    monkeypatch.setenv("EMBEDDING_API_KEY", "private-embedding-key")
+    monkeypatch.setenv("EMBEDDING_MODEL", "private-embedding-model")
+    monkeypatch.setenv("EMBEDDING_DIM", "2048")
+    try:
+        with TestClient(create_app()) as client:
+            yield client
+    finally:
+        reset_database(test_database_url)

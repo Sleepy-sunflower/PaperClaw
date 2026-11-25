@@ -1,4 +1,12 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+  fireEvent,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -76,7 +84,7 @@ describe("paper file management", () => {
     vi.restoreAllMocks();
   });
 
-  test("Scenario: Library lists all upload states", async () => {
+  test("Scenario: Library lists all upload states; Scenario: Scan a library containing all processing states", async () => {
     const rows = [
       file("a", "pending.pdf", "待处理", null),
       file("b", "working.pdf", "处理中", null),
@@ -90,10 +98,14 @@ describe("paper file management", () => {
       expect(screen.getByText(row.filename)).toBeTruthy();
       expect(screen.getByText(row.status)).toBeTruthy();
     }
-    expect(screen.getAllByText("1234 字节")).toHaveLength(4);
+    expect(screen.getAllByText("1.2 KB")).toHaveLength(4);
     expect(screen.getAllByText("页数待确认")).toHaveLength(3);
     expect(screen.getByText("2 页")).toBeTruthy();
     expect(screen.queryByText("还没有文献。")).toBeNull();
+    for (const name of ["预览", "下载", "删除"])
+      expect(screen.getAllByRole("button", { name })).toHaveLength(4);
+    expect(screen.getByText("PDF · 最大 20 MiB")).toBeTruthy();
+    expect(screen.queryByText(/字节/)).toBeNull();
   });
 
   test("Scenario: Empty file library", async () => {
@@ -111,7 +123,7 @@ describe("paper file management", () => {
     expect(document.querySelector("b")).toBeNull();
   });
 
-  test("Scenario: Library lists all upload states; a failed list can retry", async () => {
+  test("Scenario: Library lists all upload states; Scenario: Failed list can recover visibly", async () => {
     const user = userEvent.setup();
     let listCalls = 0;
     vi.stubGlobal(
@@ -128,6 +140,7 @@ describe("paper file management", () => {
     expect(await screen.findByText(/文件列表没有载入/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "重试" }));
     expect(await screen.findByText("recovered.pdf")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   test("Scenario: Library lists all upload states; upload refreshes the file list", async () => {
@@ -167,7 +180,9 @@ describe("paper file management", () => {
     expect(await screen.findByText("new.pdf")).toBeTruthy();
     expect(screen.queryByText("还没有文献。")).toBeNull();
     await waitFor(() =>
-      expect(document.querySelector("pre")?.textContent).toContain("待处理"),
+      expect(
+        screen.getByRole("region", { name: "处理任务" }).textContent,
+      ).toContain("待处理"),
     );
   });
 
@@ -392,6 +407,277 @@ describe("paper file management", () => {
     (resolveTask as unknown as (response: Response) => void)(json(null, 404));
     await waitFor(() =>
       expect(screen.queryByText(/任务状态没有读到/)).toBeNull(),
+    );
+  });
+});
+
+describe("frontend presentation file interactions", () => {
+  beforeEach(() => {
+    localStorage.setItem("paperclaw.token", "token-1");
+    class MockURL extends URL {
+      static createObjectURL = vi.fn(() => "blob:presentation");
+      static revokeObjectURL = vi.fn();
+    }
+    vi.stubGlobal("URL", MockURL);
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  test("Scenario: Long filename remains readable and inert", async () => {
+    const name = "a".repeat(180) + '\"<b>safe</b>zzzz.pdf';
+    expect(name.length).toBe(200);
+    vi.stubGlobal("fetch", respondToSessionAndList([file("a", name)]));
+    renderLibrary();
+    expect(await screen.findByText(name)).toBeTruthy();
+    expect(document.querySelector("b")).toBeNull();
+    for (const action of ["预览", "下载", "删除"])
+      expect(screen.getByRole("button", { name: action })).toBeTruthy();
+  });
+
+  test("Scenario: Loading and empty library have clear next steps", async () => {
+    let resolveList!: (response: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.endsWith("/sessions/current"))
+          return json({ username: "reader-one" });
+        return new Promise<Response>((resolve) => {
+          resolveList = resolve;
+        });
+      }),
+    );
+    renderLibrary();
+    expect(await screen.findByText("正在读取文件列表。")).toBeTruthy();
+    expect(screen.queryByText("还没有文献。")).toBeNull();
+    await act(async () => resolveList(json([])));
+    expect(await screen.findByText("还没有文献。")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "选择并上传文献" })).toBeTruthy();
+    expect(screen.queryByText("正在读取文件列表。")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test.each(["预览", "下载"])(
+    "Scenario: Repeated action is blocked while its request is pending (%s)",
+    async (action) => {
+      const user = userEvent.setup();
+      let resolveContent!: (response: Response) => void;
+      let contentCalls = 0;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => {
+          if (url.endsWith("/sessions/current"))
+            return json({ username: "reader-one" });
+          if (url.endsWith("/paper-files"))
+            return json([file("a", "first.pdf"), file("b", "second.pdf")]);
+          contentCalls += 1;
+          return new Promise<Response>((resolve) => {
+            resolveContent = resolve;
+          });
+        }),
+      );
+      renderLibrary();
+      const first = (await screen.findByText("first.pdf")).closest("li")!;
+      const second = screen.getByText("second.pdf").closest("li")!;
+      await user.click(within(first).getByRole("button", { name: action }));
+      const busy = within(first).getByRole("button", {
+        name: `正在${action}。`,
+      }) as HTMLButtonElement;
+      expect(busy.disabled).toBe(true);
+      await user.click(busy);
+      expect(contentCalls).toBe(1);
+      expect(
+        (
+          within(second).getByRole("button", {
+            name: action,
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false);
+      await act(async () =>
+        resolveContent(new Response(new Blob(["%PDF-test"]))),
+      );
+      await waitFor(() =>
+        expect(
+          (
+            within(first).getByRole("button", {
+              name: action,
+            }) as HTMLButtonElement
+          ).disabled,
+        ).toBe(false),
+      );
+    },
+  );
+
+  test("Scenario: Repeated action is blocked while its request is pending (upload)", async () => {
+    const user = userEvent.setup();
+    let resolveUpload!: (response: Response) => void;
+    let uploads = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith("/sessions/current"))
+          return json({ username: "reader-one" });
+        if (init?.method === "POST") {
+          uploads += 1;
+          return new Promise<Response>((resolve) => {
+            resolveUpload = resolve;
+          });
+        }
+        return json([]);
+      }),
+    );
+    renderLibrary();
+    await screen.findByText("还没有文献。");
+    await user.upload(
+      screen.getByLabelText("选择 PDF 文件"),
+      new File(["%PDF-test"], "a.pdf", { type: "application/pdf" }),
+    );
+    await user.click(screen.getByRole("button", { name: "上传" }));
+    fireEvent.submit(screen.getByRole("form", { name: "上传" }));
+    expect(uploads).toBe(1);
+    expect(
+      (screen.getByRole("button", { name: "正在上传。" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    await act(async () => resolveUpload(json(null, 503)));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "上传" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+  });
+
+  test("Scenario: Cancel deletion using the keyboard (cancel event and focus)", async () => {
+    const user = userEvent.setup();
+    const fetchMock = respondToSessionAndList([file("a", "keep.pdf")]);
+    vi.stubGlobal("fetch", fetchMock);
+    renderLibrary();
+    await screen.findByText("keep.pdf");
+    const trigger = screen.getByRole("button", { name: "删除" });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    const dialog = screen.getByRole("alertdialog");
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("button", { name: "取消" }),
+    );
+    await user.keyboard("{Tab}");
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("button", { name: "确认删除" }),
+    );
+    await user.keyboard("{Tab}");
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("button", { name: "取消" }),
+    );
+    await user.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("button", { name: "确认删除" }),
+    );
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+
+  test("Scenario: Delete failure retains a usable confirmation; Scenario: Repeated action is blocked while its request is pending (delete)", async () => {
+    const user = userEvent.setup();
+    let resolveDeletion!: (response: Response) => void;
+    let deleteCalls = 0;
+    let deleted = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith("/sessions/current"))
+          return json({ username: "reader-one" });
+        if (init?.method === "DELETE") {
+          deleteCalls += 1;
+          return new Promise<Response>((resolve) => {
+            resolveDeletion = resolve;
+          });
+        }
+        return json(deleted ? [] : [file("a", "keep.pdf")]);
+      }),
+    );
+    renderLibrary();
+    await screen.findByText("keep.pdf");
+    await user.click(screen.getByRole("button", { name: "删除" }));
+    await user.click(screen.getByRole("button", { name: "确认删除" }));
+    await user.click(screen.getByRole("button", { name: "正在删除。" }));
+    expect(deleteCalls).toBe(1);
+    expect(document.activeElement).toBe(screen.getByRole("alertdialog"));
+    await act(async () => resolveDeletion(json(null, 503)));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "取消" }),
+    );
+    expect(screen.getByText("keep.pdf")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "确认删除" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+    await user.click(screen.getByRole("button", { name: "确认删除" }));
+    deleted = true;
+    await act(async () => resolveDeletion(json(null)));
+    await waitFor(() => expect(screen.queryByText("keep.pdf")).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { name: "我的文献" }),
+      ),
+    );
+    expect(deleteCalls).toBe(2);
+  });
+
+  test("Scenario: Failed PDF preview offers recovery (new request clears old preview and stale response)", async () => {
+    const user = userEvent.setup();
+    let resolveFirst!: (response: Response) => void;
+    let failSecond = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.endsWith("/sessions/current"))
+          return json({ username: "reader-one" });
+        if (url.endsWith("/paper-files"))
+          return json([file("a", "first.pdf"), file("b", "second.pdf")]);
+        if (url.includes("/a/content"))
+          return new Promise<Response>((resolve) => {
+            resolveFirst = resolve;
+          });
+        return failSecond
+          ? json(null, 503)
+          : new Response(new Blob(["%PDF-second"]));
+      }),
+    );
+    renderLibrary();
+    const first = (await screen.findByText("first.pdf")).closest("li")!;
+    const second = screen.getByText("second.pdf").closest("li")!;
+    await user.click(within(first).getByRole("button", { name: "预览" }));
+    await user.click(within(second).getByRole("button", { name: "预览" }));
+    expect(
+      await screen.findByRole("img", { name: "second.pdf 预览" }),
+    ).toBeTruthy();
+    await act(async () => resolveFirst(new Response(new Blob(["%PDF-first"]))));
+    expect(screen.queryByRole("img", { name: "first.pdf 预览" })).toBeNull();
+    expect(URL.createObjectURL).toHaveBeenCalledOnce();
+    failSecond = true;
+    await user.click(within(second).getByRole("button", { name: "预览" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "PDF 预览" })).toBeNull();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:presentation");
+    failSecond = false;
+    await user.click(screen.getByRole("button", { name: "重试预览" }));
+    expect(
+      await screen.findByRole("img", { name: "second.pdf 预览" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "关闭预览" }));
+    expect(document.activeElement).toBe(
+      within(second).getByRole("button", { name: "预览" }),
     );
   });
 });
