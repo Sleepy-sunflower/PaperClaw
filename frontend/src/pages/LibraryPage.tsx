@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { clearToken, readToken } from "../auth";
+import { fetchOriginalPdf } from "../originalPdf";
 import { PdfPreview } from "./PdfPreview";
 import { DeleteConfirmation } from "../components/DeleteConfirmation";
 import { LibrarySearch } from "../components/LibrarySearch";
@@ -262,9 +263,8 @@ export function LibraryPage(): JSX.Element {
   }
 
   async function fetchOriginal(file: OriginalFile): Promise<Blob | null> {
-    const response = await fetch(`/api/v1/paper-files/${file.id}/content`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    if (!token) throw new Error("session ended");
+    const response = await fetchOriginalPdf(file.id, token);
     if (response.status === 401) {
       clearToken();
       navigate("/login");

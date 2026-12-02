@@ -356,6 +356,43 @@ _PASSAGE_COLUMNS = """
 """
 _PASSAGE_ORDER = "paper_id, page, chunk_id"
 _SEARCH_LIMIT = 5
+_PASSAGE_SCOPE = (
+    "AND (%(paper_ids)s::uuid[] IS NULL OR p.id = ANY(%(paper_ids)s::uuid[]))"
+)
+
+
+def ready_paper_exists(database_url: str, user_id: str, paper_id: str) -> bool:
+    """检查指定文献及其可检索的原件都属于当前用户。"""
+    with psycopg.connect(database_url) as connection:
+        return (
+            connection.execute(
+                """
+            SELECT 1 FROM papers AS p
+            JOIN ingest_tasks AS t ON t.paper_id = p.id
+            WHERE p.id = %(paper_id)s AND p.user_id = %(user_id)s
+              AND t.user_id = %(user_id)s AND t.status = '已可检索'
+            LIMIT 1
+            """,
+                {"user_id": user_id, "paper_id": paper_id},
+            ).fetchone()
+            is not None
+        )
+
+
+def has_ready_passages(
+    database_url: str,
+    user_id: str,
+    paper_ids: list[str] | None,
+) -> bool:
+    """判断当前用户所选范围内是否有已入库片段，避免空库进行嵌入。"""
+    with psycopg.connect(database_url) as connection:
+        return (
+            connection.execute(
+                f"SELECT 1 {_READY_PASSAGES} {_PASSAGE_SCOPE} LIMIT 1",
+                {"user_id": user_id, "paper_ids": paper_ids},
+            ).fetchone()
+            is not None
+        )
 
 
 def search_keyword_passages(
@@ -385,6 +422,8 @@ def search_vector_passages(
     database_url: str,
     user_id: str,
     embedding: list[float],
+    *,
+    paper_ids: list[str] | None = None,
 ) -> list[PassageHit]:
     """在用户已入库的片段内按余弦距离检索。"""
     return _read_passage_hits(
@@ -394,6 +433,7 @@ def search_vector_passages(
             SELECT {_PASSAGE_COLUMNS},
                    c.embedding <=> %(embedding)s::vector AS distance
             {_READY_PASSAGES}
+            {_PASSAGE_SCOPE}
         )
         SELECT chunk_id, paper_id, file_id, filename, page, excerpt,
                1.0 - distance AS cosine_similarity
@@ -404,6 +444,7 @@ def search_vector_passages(
         """,
         {
             "user_id": user_id,
+            "paper_ids": paper_ids,
             "embedding": _vector_literal(embedding),
             "limit": _SEARCH_LIMIT,
         },

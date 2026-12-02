@@ -70,3 +70,51 @@
 ## schema_migrations
 
 迁移运行器记下已执行的版本。`version` 是 `text`，表示迁移文件名。
+
+## skills
+
+技能提示词和名称属于个人配置。`user_id` 为空的内置模板由仓库维护，用于生成每个账号的初始配置。
+
+| 列 | 类型 | 含义 |
+| --- | --- | --- |
+| `id` | `text` | 稳定的技能标识，个人记录为 UUID 文本。私有 |
+| `instructions` | `text` | 单段可多行的技能提示词。个人正文为私有 |
+| `created_at` | `timestamptz` | 创建时间。个人记录为私有 |
+| `user_id` | `uuid`，模板为空 | 所属用户，对应 `users.id`。私有 |
+| `name` | `text`，模板可空 | 个人显示名称。私有 |
+
+## agents
+
+智能体角色提示词、技能与检索范围属于个人配置。`user_id` 为空的内置模板由仓库维护。
+
+| 列 | 类型 | 含义 |
+| --- | --- | --- |
+| `id` | `text` | 稳定的智能体标识，个人记录为 UUID 文本。私有 |
+| `role_prompt` | `text` | 角色提示词。个人正文为私有 |
+| `skill_id` | `text` | 第一个绑定技能，对应 `skills.id`。私有 |
+| `created_at` | `timestamptz` | 创建时间。个人记录为私有 |
+| `user_id` | `uuid`，模板为空 | 所属用户，对应 `users.id`。私有 |
+| `name` | `text`，模板可空 | 个人显示名称。私有 |
+| `scope_mode` | `text` | `library` 为本人全库，`selected` 为指定文献。私有 |
+| `is_default` | `boolean` | 是否是账号的初始 Agent。私有 |
+
+## agent_skills
+
+Agent 从第二项开始的技能，所有字段均为私有。
+
+| 列 | 类型 | 含义 |
+| --- | --- | --- |
+| `user_id` | `uuid` | Agent 和 Skill 的共同所属用户 |
+| `agent_id` | `text` | Agent 标识 |
+| `skill_id` | `text` | Skill 标识 |
+| `position` | `integer` | 技能在顺序中的位置，第一项使用 `agents.skill_id` |
+
+## agent_papers
+
+Agent 可检索的指定文献，所有字段均为私有。
+
+| 列 | 类型 | 含义 |
+| --- | --- | --- |
+| `user_id` | `uuid` | Agent 和文献的共同所属用户 |
+| `agent_id` | `text` | Agent 标识 |
+| `paper_id` | `uuid` | 已入库文献标识 |

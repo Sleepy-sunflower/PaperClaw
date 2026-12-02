@@ -17,6 +17,10 @@ alwaysApply: true
 
 `GET /api/v1/search` 只允许持有效 Bearer 令牌的用户检索本人已入库的片段。检索响应禁止缓存，日志不记录查询文本。
 
+`POST /api/v1/questions` 只允许持有效 Bearer 令牌的用户选择本人 Agent，围绕该 Agent 允许检索且属于本人的已入库文献提问。成功与错误响应均禁止缓存。日志不记录问题、片段、模型回答或网关配置。
+
+`GET`、`POST /api/v1/agents` 与 `/api/v1/skills`，以及对应单条路径的 `GET`、`PATCH`、`DELETE` 都需要有效 Bearer 令牌。按当前用户筛选读取和修改，绑定写入校验 Skill 和已入库文献的归属。他人的资源和不存在的资源同样返回 `not_found`。响应禁止缓存，日志不记录提示词和绑定正文。
+
 判据：新建一个尚未登记的接口并访问，请求失败。不带 `Authorization` 调用文献列表，请求被拒绝，响应里没有文献标题或正文。
 
 ## 逐资源授权

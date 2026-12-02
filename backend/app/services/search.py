@@ -28,6 +28,17 @@ def search_passages(
             return []
         return search_keyword_passages(database_url, user_id, query.split())
 
+    return search_vector(database_url, user_id, query)
+
+
+def search_vector(
+    database_url: str,
+    user_id: str,
+    query: str,
+    *,
+    paper_ids: list[str] | None = None,
+) -> list[PassageHit]:
+    """用相同的嵌入配置搜索全部或指定的已授权文献。"""
     settings = load_embedding_settings()
     if settings is None:
         raise EmbeddingUnavailable("向量检索不可用。嵌入服务尚未配置。")
@@ -49,4 +60,4 @@ def search_passages(
     magnitude = max(map(abs, vector))
     if magnitude > 1e16 or 0 < magnitude < 1e-16:
         vector = [value / magnitude for value in vector]
-    return search_vector_passages(database_url, user_id, vector)
+    return search_vector_passages(database_url, user_id, vector, paper_ids=paper_ids)

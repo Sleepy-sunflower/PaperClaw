@@ -16,6 +16,15 @@ class Settings:
     database_url: str
 
 
+@dataclass(frozen=True, repr=False)
+class ChatSettings:
+    """只在服务端使用的对话网关配置。"""
+
+    base_url: str
+    api_key: str
+    model: str
+
+
 def load_settings() -> Settings:
     """读取配置。缺少数据库连接时在接受请求前退出。"""
     database_url = os.environ.get("DATABASE_URL", "")
@@ -39,3 +48,13 @@ def load_embedding_settings() -> tuple[str, str, str] | None:
     except ValueError:
         return None
     return base_url, api_key, model
+
+
+def load_chat_settings() -> ChatSettings | None:
+    """读取本次问答所需的对话配置，缺失时由问答接口处理。"""
+    base_url = os.environ.get("LLM_BASE_URL", "").strip()
+    api_key = os.environ.get("LLM_API_KEY", "").strip()
+    model = os.environ.get("LLM_MODEL", "").strip()
+    if not (base_url and api_key and model):
+        return None
+    return ChatSettings(base_url, api_key, model)

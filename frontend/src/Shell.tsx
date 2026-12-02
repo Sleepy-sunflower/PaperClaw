@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { NavLink, Navigate, Outlet, useNavigate } from "react-router-dom";
+import {
+  NavLink,
+  Navigate,
+  Outlet,
+  useMatch,
+  useNavigate,
+} from "react-router-dom";
 import { clearToken, readToken } from "./auth";
 import { DocumentIcon } from "./components/Presentation";
 
@@ -7,6 +13,7 @@ const SESSION_TIMEOUT_MS = 10000;
 
 export function Shell(): JSX.Element {
   const navigate = useNavigate();
+  const asking = useMatch({ path: "/reader", end: true });
   const [error, setError] = useState("");
   const [username, setUsername] = useState<string | null>(null);
   const token = readToken();
@@ -69,7 +76,7 @@ export function Shell(): JSX.Element {
   }
 
   return (
-    <div className="workspace">
+    <div className={asking ? "workspace workspace-conversation" : "workspace"}>
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark">
@@ -85,7 +92,7 @@ export function Shell(): JSX.Element {
           <NavLink to="/library">
             <span aria-hidden="true">▤</span>文献库
           </NavLink>
-          <NavLink to="/reader">
+          <NavLink to="/reader" aria-current="location">
             <span aria-hidden="true">◷</span>阅读助手
           </NavLink>
         </nav>
@@ -101,7 +108,7 @@ export function Shell(): JSX.Element {
           ) : null}
         </div>
       </aside>
-      <main id="main-content" className="main-content">
+      <main id="main-content" className="main-content" tabIndex={0}>
         <Outlet />
       </main>
     </div>

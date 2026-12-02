@@ -14,6 +14,8 @@ from fastapi.testclient import TestClient
 from app.db.migrate import migrate_up
 from app.main import create_app
 from tests.paper_helpers import reset_database
+from tests.question_helpers import ChatGateway
+from tests.retrieval_helpers import vector_at
 
 _CONTAINER = "paperclaw-pytest-pg"
 _PORT = "54329"
@@ -83,3 +85,17 @@ def retrieval_client(monkeypatch, test_database_url: str) -> Iterator[TestClient
             yield client
     finally:
         reset_database(test_database_url)
+
+
+@pytest.fixture
+def chat_gateway(monkeypatch) -> ChatGateway:
+    """注入受控对话流和嵌入配置，测试不访问实际网关。"""
+    monkeypatch.setenv("LLM_BASE_URL", "https://chat-private.example")
+    monkeypatch.setenv("LLM_API_KEY", "chat-private-key")
+    monkeypatch.setenv("LLM_MODEL", "chat-private-model")
+    monkeypatch.setattr(
+        "app.services.search.send_embedding", lambda *args, **kwargs: vector_at()
+    )
+    gateway = ChatGateway()
+    monkeypatch.setattr("app.adapters.chat.httpx.AsyncClient", gateway.client)
+    return gateway

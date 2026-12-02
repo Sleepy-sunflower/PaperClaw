@@ -56,7 +56,7 @@ python tools/db_inspect.py --project paperclaw-e2e --env-file tests/e2e-compose.
 
 注册、登录或登出的请求因为网络中断失败时，页面留在原处并显示错误，不会一直显示加载中。文献库读取当前会话超过 10 秒同样显示错误，刷新页面再试。
 
-登录后的页面采用浅色工作区：桌面左侧为导航，窄屏时导航移到内容上方，并标明当前页面。文献库显示上传入口；登录页保留各自独立的登录与注册表单。阅读助手当前只有空状态与返回文献库入口，提问功能尚未开放。
+登录后的页面采用浅色工作区：桌面左侧为导航，窄屏时导航移到内容上方，并标明当前页面。文献库显示上传入口；登录页保留各自独立的登录与注册表单。阅读助手可以围绕本人已经入库的文献提问。
 
 ## 上传文献
 
@@ -85,6 +85,22 @@ python tools/db_inspect.py --project paperclaw-e2e --env-file tests/e2e-compose.
 
 接口为 `GET /api/v1/search`，需要 Bearer 令牌。查询参数为 `q` 与可选的 `mode=vector` 或 `mode=keyword`。成功响应的 `data` 最多包含 5 条，各条含 `chunk_id`、`paper_id`、`file_id`、`filename`、从 1 起的 `page` 和原文 `excerpt`。向量结果另含数值 `cosine_similarity`，等于 1 减去排序使用的余弦距离。无命中时 `data` 为 `[]`，查询参数非法时返回 400，向量嵌入服务不可用时返回 503，错误响应的 `data` 为 `null`。
 
+## 阅读助手
+
+文献入库后，从主导航进入「阅读助手」，默认打开「提问」页签（`/reader`）。在底部输入 1 至 1000 个字符的问题，并在输入框右下方选择 Agent。按 Enter 或点击「发送」提交，Shift+Enter 换行。自己的问题靠右，助手的回复靠左逐段显示。桌面端滚动右侧内容时，左栏的用户名和登出保持可见。
+
+在同一工作区切换到「助手管理」页签（`/reader/manage`），可查看、新建、编辑和删除本人的 Agent 和 Skill。Agent 编辑表单在对应条目下展开。每个账号有一套可编辑的初始配置。Skill 保存名称和一段提示词。Agent 保存名称、角色提示词和按顺序绑定的 Skill，提问范围可设为整个个人文献库或多篇指定文献。删除正在使用的 Skill 前请先换绑。指定文献全部被删除后，该 Agent 的范围保持为空，可在管理页重新绑定。切回「提问」时保留草稿和当前工作区内的消息，并刷新 Agent 和文献范围。
+
+每次提问单独检索资料。每条回复下方列出本轮资料，点击文件名和页码展开原文片段，再点收起。展开后可打开 PDF 对应页。无命中时显示「资料里没有相关内容」，跳过对话模型。网络或服务故障时可重试原问题，部分回答会标为未完成。
+
+对话接口由服务端的 `LLM_BASE_URL`、`LLM_API_KEY` 和 `LLM_MODEL` 配置。地址填写兼容 `/chat/completions` 的接口基址。向量检索复用文献入库使用的嵌入设置。只填写数据库连接仍可启动应用并检查健康状态。
+
+`GET` 和 `POST /api/v1/agents`、`/api/v1/skills` 用来列出和创建个人配置。单条路径另支持 `GET`、`PATCH`、`DELETE`。都需要 Bearer 令牌。Skill 的正文是 `instructions`。创建 Agent 时提交 `role_prompt`、`skill_ids`、`scope_mode` 和 `paper_ids`，两种资源均须有 `name`。`scope_mode` 为 `library` 时 `paper_ids` 为空，为 `selected` 时填写已入库文献 UUID。读取或修改他人资源返回 404，删除被绑定的 Skill 返回 409。
+
+`POST /api/v1/questions` 使用 Bearer 令牌和 JSON 请求体。`question` 为问题文本，`agent_id` 为所选 Agent。旧客户端省略 `agent_id` 时使用当前用户仍存在的初始 Agent。可选的 `paper_id` 只会把允许的范围缩小到单篇。前置错误返回统一 JSON。成功响应使用 `text/event-stream`，依次发送 `sources`、`delta` 和 `done`。无命中只发送 `done`，其中 `data.outcome` 为 `no_match`。已开始的流在故障时以 `error` 结束。
+
+阅读助手和配置管理的现行约定见 [本地文献问答](openspec/specs/local-literature-qa/spec.md) 和 [助手管理](openspec/specs/reader-agent-management/spec.md)。
+
 ## 测试
 
 在仓库根目录执行。其中一条用例会执行 `docker compose up --build -d`，并检查 http://localhost:8000/health 里数据库为连通。其余需要数据库的用例另起一个测试库，不使用 Compose 里的库。不需要再设置环境变量。需要本机 Docker 已启动，并且 `.env` 已按上一节填好。
@@ -101,4 +117,8 @@ pytest --junitxml=test-reports/junit.xml
 
 数据持久与数据库可视化脚本的端到端验证（注册、上传、`down` 后重新 `up`、再运行 `tools/db_inspect.py`）执行 `python tests/e2e_persistence_and_inspect.py`。它用同一个独立 Compose 项目名，结束时 `down -v` 拆栈，报告写在 `tmp/db-inspect-e2e.txt`。
 
-PDF 文件管理的端到端验证执行 `python -m tests.e2e_pdf_management`，覆盖列表元数据、原件字节、用户隔离、完整删除、重新上传和处理中删除。脚本自动启动并清理独立测试栈及受控桩，报告写在 `tmp/pdf-management-e2e.txt`。这三个端到端脚本共用测试栈和桩端口，请依次运行。
+PDF 文件管理的端到端验证执行 `python -m tests.e2e_pdf_management`，覆盖列表元数据、原件字节、用户隔离、完整删除、重新上传和处理中删除。脚本自动启动并清理独立测试栈及受控桩，报告写在 `tmp/pdf-management-e2e.txt`。
+
+阅读助手的端到端验证执行 `python -m tests.e2e_questions`，用隔离的 Compose 测试栈和受控网关验证多页 PDF、文献范围、用户隔离、真正的流式传输及取消连接。报告保存在 `tmp/paperclaw-qa-*/api-results.txt`。
+
+阅读助手的浏览器验收需要 Edge 和 Python 的 `websocket-client` 包（`python -m pip install websocket-client`）。执行 `python -m tests.e2e_reader_workspace`，覆盖页签、草稿恢复、Agent 表单、流式回答、PDF 出处及桌面和窄屏滚动。可通过 `PAPERCLAW_E2E_EDGE` 指定浏览器程序路径。截图和测量记录保存在 `tmp/paperclaw-qa-*/`。各端到端脚本会共用测试端口，请依次运行。

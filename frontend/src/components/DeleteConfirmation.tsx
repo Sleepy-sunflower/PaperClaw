@@ -6,12 +6,16 @@ export function DeleteConfirmation({
   error,
   onCancel,
   onConfirm,
+  subject = "文献",
+  description,
 }: {
   filename: string;
   busy: boolean;
   error: string;
   onCancel: () => void;
   onConfirm: () => void;
+  subject?: string;
+  description?: string;
 }): JSX.Element {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -56,10 +60,11 @@ export function DeleteConfirmation({
         if (!busy) onCancel();
       }}
     >
-      <span className="eyebrow danger-text">删除文献</span>
+      <span className="eyebrow danger-text">删除{subject}</span>
       <h2 id="delete-title">确认永久删除？</h2>
       <p id="delete-description">
-        永久删除「{filename}」及服务端的文献和片段？已下载到设备的副本不会删除。
+        {description ??
+          `永久删除「${filename}」及服务端的文献和片段？已下载到设备的副本不会删除。`}
       </p>
       {error ? (
         <p className="feedback feedback-error" role="alert">

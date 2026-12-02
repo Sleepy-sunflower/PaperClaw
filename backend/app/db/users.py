@@ -17,13 +17,15 @@ class UserRow(TypedDict):
 def insert_user(database_url: str, username: str, password_hash: str) -> None:
     """插入一个用户。用户名重复时抛出唯一约束错误。"""
     with psycopg.connect(database_url) as connection:
-        connection.execute(
+        inserted = connection.execute(
             """
             INSERT INTO users (username, password_hash)
             VALUES (%s, %s)
+            RETURNING id
             """,
             (username, password_hash),
-        )
+        ).fetchone()
+        connection.execute("SELECT create_reader_defaults(%s)", (inserted[0],))
         connection.commit()
 
 

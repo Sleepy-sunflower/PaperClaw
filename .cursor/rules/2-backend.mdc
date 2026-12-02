@@ -30,6 +30,8 @@ alwaysApply: false
 
 `GET /api/v1/paper-files/{file_id}/content` 成功时返回 `application/pdf` 原始字节，不使用 JSON 包装；它的错误响应仍使用上述统一结构。
 
+`POST /api/v1/questions` 的正常回答与无命中返回 `text/event-stream`。每个事件的 JSON 数据使用统一业务结构。开始流之前的失败返回统一 JSON 错误，开始流之后的失败用终止错误事件表示。
+
 判据：新增业务接口的响应字段与上面四个一致，不另做一套。
 
 ## 错误码
@@ -43,6 +45,7 @@ alwaysApply: false
 | 授权 | `permission_denied` | 403 |
 | 业务 | `not_found` | 404 |
 | 业务 | `already_exists` | 409 |
+| 业务 | `conflict` | 409 |
 | 依赖不可达 | `unavailable` | 503 |
 
 判据：实际返回的 `code` 和 HTTP 状态能在表中找到。表外的错误码即缺陷。

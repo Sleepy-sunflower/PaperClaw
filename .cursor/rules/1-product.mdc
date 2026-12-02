@@ -1,5 +1,5 @@
 ---
-description: 产品设计规范：用户与场景、三个页面、四种视图状态和术语
+description: 产品设计规范：用户与场景、页面入口、四种视图状态和术语
 globs: frontend/**/*.{tsx,ts,jsx,js}
 alwaysApply: false
 ---
@@ -15,8 +15,9 @@ alwaysApply: false
 | 注册、登录 | 打开登录页 | `/login` |
 | 上传 PDF、看列表 | 进入文献库 | `/library` |
 | 检索自己的文献 | 在文献库输入检索词 | `/library` |
-| 提问、流式回答、阅读引导 | 选择一篇文献或整个文献库后提问 | `/reader` |
-| 查看出处 | 回答旁同时列出本地片段与外部文献 | `/reader` |
+| 提问、流式回答、阅读引导 | 选择 Agent 后在其绑定的文献范围提问 | `/reader` |
+| 查看出处 | 在回复下方展开本地片段并打开对应 PDF 页 | `/reader` |
+| 管理 Agent 和 Skill | 打开阅读助手中的「助手管理」页签 | `/reader/manage` |
 
 未登录、看不到他人文献，显示在当前页的错误状态里，不另开页面。
 
@@ -29,8 +30,9 @@ alwaysApply: false
 | `/login` | 登录 | 未登录时从首页、文献库或阅读助手转来 |
 | `/library` | 文献库 | 导航「文献库」 |
 | `/reader` | 阅读助手 | 导航「阅读助手」 |
+| `/reader/manage` | 助手管理 | 阅读助手内「助手管理」页签 |
 
-未登录打开 `/`、`/library` 或 `/reader`，进入 `/login`。清单以外的路径显示 404，不重定向。
+未登录打开 `/`、`/library`、`/reader` 或 `/reader/manage`，进入 `/login`。清单以外的路径显示 404，不重定向。
 
 判据：按清单逐个访问。多出来的入口，或导航到不了的页面，即为缺陷。
 
