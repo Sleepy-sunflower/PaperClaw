@@ -6,7 +6,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
 
 concurrency:
   group: merge-gates-${{ github.event.pull_request.number }}
@@ -50,18 +49,3 @@ jobs:
           tar -xzf "$archive" gitleaks
           install -m 755 gitleaks /usr/local/bin/gitleaks
       - run: make "${{ matrix.target }}"
-
-  review:
-    name: review-record
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Verify the current review
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: python3 -m tools.review_record

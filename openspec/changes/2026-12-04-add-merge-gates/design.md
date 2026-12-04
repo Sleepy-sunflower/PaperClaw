@@ -22,9 +22,9 @@
    - **密钥。** 用 Gitleaks 对受版本控制的文件扫描并启用输出脱敏。本机扫描包含准备提交的文件版本，CI 扫描当前 PR 检出的版本。若固定测试值误报，只给已核实的具体位置或指纹记录例外，保留该文件其他内容的扫描。
    - **权限与配置。** 复用 `tests/failure/test_paper_file_api_failures.py`、`tests/failure/test_search_failures.py`、`tests/normal/test_search.py` 和 `tests/failure/test_question_failures.py` 中对应的用例。在隔离环境植入可识别的假网关配置，验证页面构建产物和接口响应均不含这些值。所选测试必须被收集并执行。
 
-4. **让单人项目能完成一次可复核的审核。** GitHub Actions 为面向 `main` 的 PR 提供三个名称固定的必需状态，分别为 `check`、`check-security` 和 `review-record`。前两个实际执行 Make 目标。第三个读取 PR 正文中的验收记录，用 GitHub 提供的作者或最近编辑者身份确认填写者具有仓库维护权限，再核对完整 head SHA、检查对象、方法、实际结果和通过结论。开发者切换到验收角色，复查差异和结果后填写。审核脚本只验证身份、版本和记录完整性。新提交触发全套检查，编辑记录触发重新核验。核验读取当前正文和提交，并取消同一 PR 的过时运行。GitHub 禁止 PR 作者批准自己的 PR，单人项目以此必需状态落实留痕审核。已有更严格的多人审核规则予以保留。[GitHub 审核说明](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/approving-a-pull-request-with-required-reviews)
+4. **按当前提交自动复查。** GitHub Actions 在独立任务中运行 `make check` 和 `make check-security`，分别报告 `check` 和 `check-security`。每次向 PR 推入新提交都会重新运行两项检查，取消同一 PR 已过时的运行。验收者可以在 Checks 页按提交查看结果及完整输出。
 
-5. **用平台状态证明合并受阻。** 所有面向 `main` 的 PR 均产生必需状态。技术检查使用独立运行环境和只读权限，审核文本只作为数据解析。核实远端已有保护规则后，以增量方式要求走 PR 并绑定工作流实际报告的状态名称。将失败时的合并框状态或只读查询结果与两次运行链接、提交和修复原因保存在 `reports/merge-gate.md`。原始日志留在 CI，仓库保留可阅读的脱敏摘要。[GitHub 必需检查说明](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
+5. **用平台状态证明合并受阻。** 分支规则要求通过 PR 合并，并将上述两项设为必需检查。工作流只需读取仓库内容。在 `reports/merge-gate.md` 中保留失败时的合并框状态或只读查询结果、失败与成功运行链接、对应提交和修复原因。原始日志留在 CI，仓库保留可阅读的脱敏摘要。[GitHub 必需检查说明](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
 
 ## Risks / Trade-offs
 
@@ -36,5 +36,5 @@
 
 1. 在变更分支实现并复跑两个本地目标，确认日常栈和测试数据隔离。
 2. 用面向 `main` 的 PR 首次运行工作流，取得检查名称。应用保护规则前记录现状，启用后读回并核对当前 PR 的合并条件。
-3. 在规则生效期间记录一个真实失败，保留当时的阻断证据。在同一 PR 修复、复跑并更新审核，形成可提交的记录。尚未遇到真实问题时，证据任务保持待办。
+3. 在规则生效期间记录一个真实失败，保留当时的阻断证据。在同一 PR 修复并复跑，用两次运行记录说明合并条件如何满足。尚未遇到真实问题时，证据任务保持待办。
 4. 更换或恢复工作流时，先让接替的检查在 PR 上运行，再切换必需状态并核对原有规则，防止引用已移除的检查导致后续 PR 全部被锁住。

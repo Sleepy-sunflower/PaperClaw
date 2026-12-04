@@ -1,6 +1,6 @@
 ## Purpose
 
-为文献引路的维护者提供可在本机和拉取请求上重现的检查，并让期末验收者依据同一拉取请求的提交、检查输出和审核记录，核实一次合并为何被阻止以及何时具备放行条件。
+为文献引路的维护者提供可在本机和拉取请求上重现的检查，并让期末验收者依据同一拉取请求的提交、检查输出和合并状态，核实一次合并为何被阻止以及何时具备放行条件。
 
 ## ADDED Requirements
 
@@ -37,25 +37,25 @@
 - **WHEN** 检出高危或严重漏洞、尚未判定等级的漏洞、疑似真实密钥、权限或配置泄露回归，或工具无法完成检查
 - **THEN** 命令返回非零，输出足够定位问题的包名、文件位置、用例或失败阶段，未完成的扫描显示未完成
 
-### Requirement: Merging requires current checks and review
+### Requirement: Merging requires both automated checks
 
-面向 `main` 的 PR MUST 通过与本机相同的两个检查命令，并有与当前提交匹配的验收审核记录。受保护的 `main` MUST 要求通过 PR 合并。任何必需检查失败、缺失或仍在运行，审核结论缺失、过期或提出待修问题时，平台 MUST 阻止合并。
+受保护的 `main` MUST 要求通过 PR 合并。自动门禁 MUST 以当前提交的 `check` 和 `check-security` 结果判定是否放行。任一检查失败、缺失或仍在运行时，平台 MUST 阻止合并。
 
-#### Scenario: A new revision requires fresh evidence
+#### Scenario: A new revision requires both checks
 
 - **WHEN** 面向 `main` 的 PR 创建或推入新提交
-- **THEN** 平台自动运行两条检查，旧提交的结果及审核记录无法放行新提交，即使两个技术检查通过也须补齐当前审核
+- **THEN** 平台自动运行两条检查，在当前提交的两项结果都通过前继续阻止合并
 
-#### Scenario: The reviewed revision becomes eligible
+#### Scenario: Successful checks make a revision eligible
 
-- **WHEN** 两个技术检查均已通过，验收者记录了当前提交、核查对象、方法、实测结果和通过结论，且其余平台合并条件满足
-- **THEN** 平台显示门禁通过并允许合并，读者能从 PR 查看检查输出和审核依据
+- **WHEN** 当前提交的两项检查均通过，且其余平台合并条件满足
+- **THEN** 平台允许合并，读者能从 PR 查看两项检查的输出
 
 ### Requirement: Merge evidence traces a real regression
 
-交付仓库 SHALL 在 `reports/merge-gate.md` 记录一个真实问题从阻断到修复的过程。记录 MUST 关联同一 PR 的失败与成功运行、当时的合并受阻状态、对应提交、修复说明及审核结果。
+交付仓库 SHALL 在 `reports/merge-gate.md` 记录一个真实问题从阻断到修复的过程。记录 MUST 关联同一 PR 的失败与成功运行、当时的合并受阻状态、对应提交及修复说明。
 
 #### Scenario: An assessor reproduces the gate decision
 
 - **WHEN** 验收者打开交付记录，依次查看失败版本和修复版本
-- **THEN** 记录可定位失败原因和受阻证据，修复提交能对应成功运行及有效审核，记录中的命令可从仓库根目录复跑
+- **THEN** 记录可定位失败原因和受阻证据，修复提交可对应到两项检查的成功运行，记录中的命令可从仓库根目录复跑

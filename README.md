@@ -131,7 +131,7 @@ make check-security
 - `make check-security` 分别审计后端和伴随进程的实际解析依赖以及前端锁文件（含开发依赖），扫描 Git 暂存及已跟踪的工作区文件，再运行权限与配置保密用例。新文件请先加入 Git 暂存区。高危、严重、尚无可核实分级的漏洞，密钥扫描命中、回归失败或审计未完成均返回非零。依赖结果包含包名、版本和公告，密钥结果只列规则与位置。
 - 单独保存后端测试报告可运行 `python -m pytest --junitxml=test-reports/junit.xml`，Windows 使用上方指定的解释器。单独运行前端组件测试用 `npm test --prefix frontend`。
 
-面向 `main` 的拉取请求运行 `check`、`check-security` 和 `review-record`。在 PR 正文的「验收审核」段填写当前完整提交 SHA、核查对象、核查方法、实测结果和审核结论。有维护权限的验收者填写「通过」后才满足审核条件。推入新提交后需重新审核。仓库管理员在 GitHub 的分支规则中对 `main` 启用「通过 PR 合并」，把上述三个检查设为必需并核对生效状态。其他已有审核条件一并保留。
+面向 `main` 的拉取请求自动运行 `check` 和 `check-security`。新提交会触发新一轮检查，结果和日志可在 PR 的 Checks 页查看。仓库管理员在 GitHub 的 `main` 分支规则中启用「通过 PR 合并」，将这两项设为必需检查。当前提交的两项检查都通过后，自动门禁放行。
 
 端到端真实上传验证（真实 Compose 栈 + 本地桩嵌入端点，不使用真实网关、不改本机 `.env`）在仓库根目录执行 `python tests/e2e_real_upload.py`。生成的 PDF 样本和桩日志在 `tmp/` 里，可以打开查看。
 

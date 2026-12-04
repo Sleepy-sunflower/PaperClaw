@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from tools import merge_gate, review_record, security_audit
+from tools import merge_gate, security_audit
 
 
 def test_clean_checkout_passes_all_stages(monkeypatch):
@@ -25,33 +25,6 @@ def test_all_security_checks_pass(monkeypatch):
     assert merge_gate.main("check-security") == 0
     assert calls == ["backend", "companion", "frontend", "secrets", *merge_gate.AUTH_TESTS]
     security_audit.report_findings([])
-
-
-HEAD = "a" * 40
-RECORD = f"""## 验收审核
-审核提交 = {HEAD}
-核查对象 = 检索接口
-核查方法 = 两账号同文检索
-实测结果 = 仅返回本账号文件
-审核结论 = 通过
-"""
-
-
-def test_the_reviewed_revision_becomes_eligible():
-    """Scenario: The reviewed revision becomes eligible"""
-    review_record.verify(RECORD, HEAD, "admin")
-
-
-@pytest.mark.parametrize("body,head,permission", [
-    ("", HEAD, "admin"),
-    (RECORD, "b" * 40, "admin"),
-    (RECORD, HEAD, "read"),
-    (RECORD.replace("通过", "待修"), HEAD, "write"),
-])
-def test_a_new_revision_requires_fresh_evidence(body, head, permission):
-    """Scenario: A new revision requires fresh evidence"""
-    with pytest.raises(ValueError):
-        review_record.verify(body, head, permission)
 
 
 def test_a_failed_or_unavailable_stage_stops_the_gate():

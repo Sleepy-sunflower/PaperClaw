@@ -6,8 +6,8 @@
 
 - 在仓库根目录提供 `make check`，一次执行后端 pytest、前端 Vitest、TypeScript 类型检查和 OpenSpec 严格校验。保留真实数据库与 Compose 启动测试，使用隔离的测试资源。
 - 提供 `make check-security`，审计后端、伴随进程和前端依赖，扫描版本控制中的密钥，并复跑无令牌访问、跨账号访问和服务端配置保密用例。任一必查项失败或未能执行均返回非零状态。
-- 面向 `main` 的拉取请求（PR）在 GitHub Actions 运行相同命令。将两条命令的状态和本次提交的审核记录设为合并条件，适配项目说明中的单人验收角色。
-- 在 `reports/merge-gate.md` 留存一次真实 PR 的失败运行、平台阻断、修复提交、成功运行及审核依据，供期末报告引用。
+- 面向 `main` 的拉取请求（PR）在 GitHub Actions 运行相同命令，最新提交的两项检查都通过后，自动门禁放行。
+- 在 `reports/merge-gate.md` 留存一次真实 PR 的失败运行、平台阻断、修复提交与成功运行，供期末报告引用。
 
 ## Capabilities
 
