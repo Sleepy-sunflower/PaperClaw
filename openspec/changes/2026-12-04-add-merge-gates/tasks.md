@@ -12,10 +12,10 @@
 
 ## 3. Pull Requests and Branch Protection
 
-- [ ] 3.1 在 GitHub Actions 为面向 `main` 的 PR 配置 `check` 和 `check-security`，直接执行两个 Make 目标。打开 PR 并推入一次新提交，核对两项运行的版本、命令和退出状态，确认文档变更也产生必需状态。
+- [x] 3.1 在 GitHub Actions 为面向 `main` 的 PR 配置 `check` 和 `check-security`，直接执行两个 Make 目标。打开 PR 并推入一次新提交，核对两项运行的版本、命令和退出状态，确认文档变更也产生必需状态。
 - [x] 3.2 读取 GitHub 现有规则，配置 `main` 必须经由 PR，将 `check` 和 `check-security` 设为必需检查。回读生效规则并核对 PR 合并框，确认失败、缺失或待完成的检查会阻止常规合并。
 
 ## 4. Acceptance Evidence
 
 - [x] 4.1 在保护生效的真实 PR 上保存一次实际问题的失败运行和当时的合并阻断状态。在同一 PR 提交修复，确认最新版本通过两项必需检查，保留前后两次运行链接和对应提交。
-- [ ] 4.2 将上述记录整理为可跟踪的 `reports/merge-gate.md`。从干净克隆按记录复跑命令，对照提交、修复说明、检查结果和平台链接逐项核实，并确认文档已纳入版本控制。
+- [x] 4.2 将上述记录整理为可跟踪的 `reports/merge-gate.md`。从干净克隆按记录复跑命令，对照提交、修复说明、检查结果和平台链接逐项核实，并确认文档已纳入版本控制。

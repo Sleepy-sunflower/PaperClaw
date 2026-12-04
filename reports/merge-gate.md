@@ -16,6 +16,10 @@
 
 提交 `99f5012` 移除了手填验收检查。GitHub 随后只运行 `check` 和 `check-security`，两项均通过。当时回读 PR 得到 `mergeable_state=clean`。同日回读 `main` 的生效规则，确认合并须经过 PR，且当前提交必须取得这两项成功状态。[流程修改](https://github.com/Sleepy-sunflower/PaperClaw/commit/99f50121f59696fea4afd6b931d10ba8bac145a9) · [两项通过的运行](https://github.com/Sleepy-sunflower/PaperClaw/actions/runs/47302362359) · [main 当前生效规则](https://api.github.com/repos/Sleepy-sunflower/PaperClaw/rules/branches/main)
 
+## 只改文档时是否重新检查
+
+提交 `8a0860c` 只改了任务清单、这份报告和一张截图。推入同一 PR 后，GitHub 为该提交重新启动 `check` 和 `check-security`。首次查询时两项都在运行，PR 状态为 `unstable`。两项均以 `success` 结束后，PR 状态变为 `clean`。验收时另行核对了 GitHub 上报告和图片的 Git 对象标识，与本地提交逐一相同。[纯文档提交](https://github.com/Sleepy-sunflower/PaperClaw/commit/8a0860c0aeff5a3fef9ea841d9dd3b63f1f71edb) · [该提交的两项检查](https://github.com/Sleepy-sunflower/PaperClaw/actions/runs/47304013786)
+
 ## 从干净克隆复跑
 
 以下命令检出本次验收的门禁版本。在仓库根目录按 README 的“测试”一节准备 Python、Node.js 24、GNU Make、Docker Compose、OpenSpec 和 Gitleaks，启动 Docker。Windows 使用项目指定的 Python。每个 Make 命令都单独检查退出码。[该版本的环境准备说明](https://github.com/Sleepy-sunflower/PaperClaw/blob/99f50121f59696fea4afd6b931d10ba8bac145a9/README.md#测试)
