@@ -78,7 +78,10 @@ def test_whole_library_retrieves_only_the_current_users_ready_passages(
         == 202
     )
     for fields in ({}, {"paper_id": None}):
-        response = answer_events(ask(retrieval_client, token, "Question", **fields))
+        stream = ask(retrieval_client, token, "Question", **fields)
+        for private in ("chat-private.example", "chat-private-key", "chat-private-model"):
+            assert private not in stream.text
+        response = answer_events(stream)
         assert response[0][0] == "sources"
         sources = response[0][1]["data"]
         assert [source["paper_id"] for source in sources] == [

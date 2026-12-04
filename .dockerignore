@@ -4,3 +4,6 @@
 frontend/dist
 .git
 test-reports
+tmp
+.env
+.env.*

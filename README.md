@@ -103,15 +103,35 @@ python tools/db_inspect.py --project paperclaw-e2e --env-file tests/e2e-compose.
 
 ## 测试
 
-在仓库根目录执行。其中一条用例会执行 `docker compose up --build -d`，并检查 http://localhost:8000/health 里数据库为连通。其余需要数据库的用例另起一个测试库，不使用 Compose 里的库。不需要再设置环境变量。需要本机 Docker 已启动，并且 `.env` 已按上一节填好。
+合并检查需要 Git、GNU Make、Python、Node.js 24 和运行中的 Docker。Docker Compose 需支持 `!override`（2.24.4 或更新）。CI 使用 Python 3.12，本机 Windows 可用 AGENTS.md 中的 Miniconda。Windows 在 PowerShell 安装工具后重新打开终端。
 
 ```powershell
-pytest --junitxml=test-reports/junit.xml
+winget install --id ezwinports.make --exact --source winget
+winget install --id Gitleaks.Gitleaks --exact --source winget
 ```
 
-退出码 `0` 表示通过。报告写在 `test-reports/junit.xml`。
+首次从仓库根目录准备依赖（Windows Git Bash）。在 Linux 使用 `python3` 替换下面的 Windows 解释器路径，并安装 Gitleaks 8.30.1。
 
-前端组件测试在 `frontend/` 目录执行 `npm test`。退出码 `0` 表示通过。
+```bash
+PYTHONIOENCODING=utf-8 /d/Tools/miniconda3/python.exe -m pip install -r tests/requirements.txt
+npm ci --prefix frontend --no-audit
+npm install --global @fission-ai/openspec@1.13.0
+make --version
+gitleaks version
+```
+
+日常检查直接在仓库根目录运行。可用 `make PYTHON=/path/to/python check` 指定解释器。
+
+```bash
+make check
+make check-security
+```
+
+- `make check` 执行完整 pytest、Vitest、TypeScript 类型检查和 OpenSpec 严格校验。数据库和启动用例分配专属容器、卷及回环端口，启动用例读取测试环境文件。无需填写个人 `.env`。每项输出结果，全部通过时命令返回零。
+- `make check-security` 分别审计后端和伴随进程的实际解析依赖以及前端锁文件（含开发依赖），扫描 Git 暂存及已跟踪的工作区文件，再运行权限与配置保密用例。新文件请先加入 Git 暂存区。高危、严重、尚无可核实分级的漏洞，密钥扫描命中、回归失败或审计未完成均返回非零。依赖结果包含包名、版本和公告，密钥结果只列规则与位置。
+- 单独保存后端测试报告可运行 `python -m pytest --junitxml=test-reports/junit.xml`，Windows 使用上方指定的解释器。单独运行前端组件测试用 `npm test --prefix frontend`。
+
+面向 `main` 的拉取请求运行 `check`、`check-security` 和 `review-record`。在 PR 正文的「验收审核」段填写当前完整提交 SHA、核查对象、核查方法、实测结果和审核结论。有维护权限的验收者填写「通过」后才满足审核条件。推入新提交后需重新审核。仓库管理员在 GitHub 的分支规则中对 `main` 启用「通过 PR 合并」，把上述三个检查设为必需并核对生效状态。其他已有审核条件一并保留。
 
 端到端真实上传验证（真实 Compose 栈 + 本地桩嵌入端点，不使用真实网关、不改本机 `.env`）在仓库根目录执行 `python tests/e2e_real_upload.py`。生成的 PDF 样本和桩日志在 `tmp/` 里，可以打开查看。
 

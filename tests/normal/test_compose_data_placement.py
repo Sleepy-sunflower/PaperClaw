@@ -13,7 +13,7 @@ DATA_PATHS = ("pgdata", "data", "db/data")
 def _compose_config() -> dict[str, object]:
     """读出 Compose 解析后的编排，用 JSON 格式避免依赖 YAML 库。"""
     result = subprocess.run(
-        ["docker", "compose", "config", "--format", "json"],
+        ["docker", "compose", "--env-file", "tests/e2e-compose.env", "config", "--format", "json"],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -68,3 +68,8 @@ def test_database_data_lives_in_a_named_volume() -> None:
 def test_database_port_is_not_published() -> None:
     """Scenario: Database port is not reachable from the host"""
     assert not _db_service().get("ports")
+
+
+def test_default_api_port_is_8000() -> None:
+    ports = _compose_config()["services"]["api"]["ports"]
+    assert any(str(port["published"]) == "8000" and port["target"] == 8000 for port in ports)
