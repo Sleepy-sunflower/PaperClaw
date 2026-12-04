@@ -4,32 +4,42 @@ from __future__ import annotations
 
 import hashlib
 import io
-import os
 import uuid
 from typing import Literal
 
 from pypdf import PdfReader
 
 from app.adapters.embeddings import send_embedding
+from app.config import EMBEDDING_DIMENSION, load_embedding_settings
 from app.db.papers import (
     append_task_log,
     claim_next_task,
+    delete_uploaded_file,
     find_paper_for_user,
     find_task_by_content,
     find_task_for_user,
     insert_task,
+    list_uploaded_files,
     list_papers,
     mark_task_failed,
+    read_uploaded_pdf,
+    set_task_page_count,
     store_paper,
+    task_exists,
 )
 
 MAX_UPLOAD_BYTES = 20971520
-_REQUIRED_DIM = 2048
 _WINDOW = 400
 _STEP = 320
 
 UploadOutcome = tuple[Literal["invalid"]] | tuple[Literal["accepted"], str, str]
-ReadOutcome = tuple[Literal["invalid"] | Literal["missing"]] | tuple[Literal["found"], dict[str, object]]
+ReadOutcome = (
+    tuple[Literal["invalid"] | Literal["missing"]]
+    | tuple[Literal["found"], dict[str, object]]
+)
+FileOutcome = (
+    tuple[Literal["invalid"] | Literal["missing"]] | tuple[Literal["found"], bytes]
+)
 
 
 def accept_upload(
@@ -72,6 +82,30 @@ def list_ready_papers(database_url: str, user_id: str) -> list[dict[str, str]]:
     return list_papers(database_url, user_id)
 
 
+def list_files(database_url: str, user_id: str) -> list[dict[str, object]]:
+    """列出当前用户的全部已接受上传。"""
+    return list_uploaded_files(database_url, user_id)
+
+
+def read_file(database_url: str, user_id: str, file_id: str) -> FileOutcome:
+    """读取当前用户上传时的 PDF 原始字节。"""
+    if not _is_uuid(file_id):
+        return ("invalid",)
+    content = read_uploaded_pdf(database_url, user_id, file_id)
+    if content is None:
+        return ("missing",)
+    return ("found", content)
+
+
+def delete_file(database_url: str, user_id: str, file_id: str) -> str:
+    """删除当前用户的上传及派生数据。"""
+    if not _is_uuid(file_id):
+        return "invalid"
+    return (
+        "deleted" if delete_uploaded_file(database_url, user_id, file_id) else "missing"
+    )
+
+
 def read_paper(database_url: str, user_id: str, paper_id: str) -> ReadOutcome:
     """读取属于该用户的一份文献。他人的文献与不存在的文献同样返回 missing。"""
     if not _is_uuid(paper_id):
@@ -95,7 +129,9 @@ def _process(database_url: str, task: dict[str, object]) -> None:
     """按「抽字」「切块」「嵌入」「写入」做完一条任务。任一步失败则标为「失败」。"""
     task_id = str(task["id"])
     try:
-        pages = _extract_pages(bytes(task["pdf"]))  # type: ignore[arg-type]
+        reader = PdfReader(io.BytesIO(bytes(task["pdf"])))  # type: ignore[arg-type]
+        set_task_page_count(database_url, task_id, len(reader.pages))
+        pages = _extract_pages(reader)
     except Exception:
         mark_task_failed(database_url, task_id)
         return
@@ -105,20 +141,23 @@ def _process(database_url: str, task: dict[str, object]) -> None:
     append_task_log(database_url, task_id, "抽字")
     pieces = _chunk_pages(pages)
     append_task_log(database_url, task_id, "切块")
-    settings = _embedding_settings()
+    settings = load_embedding_settings()
     if settings is None:
         mark_task_failed(database_url, task_id)
         return
     base_url, api_key, model = settings
     try:
-        chunks = [
-            (page, content, send_embedding(base_url, api_key, model, content))
-            for page, content in pieces
-        ]
+        chunks = []
+        for page, content in pieces:
+            if not task_exists(database_url, task_id):
+                return
+            chunks.append(
+                (page, content, send_embedding(base_url, api_key, model, content))
+            )
     except Exception:
         mark_task_failed(database_url, task_id)
         return
-    if any(len(vector) != _REQUIRED_DIM for _, _, vector in chunks):
+    if any(len(vector) != EMBEDDING_DIMENSION for _, _, vector in chunks):
         mark_task_failed(database_url, task_id)
         return
     append_task_log(database_url, task_id, "嵌入")
@@ -132,9 +171,8 @@ def _process(database_url: str, task: dict[str, object]) -> None:
     )
 
 
-def _extract_pages(pdf: bytes) -> list[tuple[int, str]]:
+def _extract_pages(reader: PdfReader) -> list[tuple[int, str]]:
     """按页抽出正文，页码从 1 起。空白页跳过。"""
-    reader = PdfReader(io.BytesIO(pdf))
     pages: list[tuple[int, str]] = []
     for number, page in enumerate(reader.pages, start=1):
         text = page.extract_text() or ""
@@ -157,22 +195,6 @@ def _chunk_pages(pages: list[tuple[int, str]]) -> list[tuple[int, str]]:
                 break
             start += _STEP
     return pieces
-
-
-def _embedding_settings() -> tuple[str, str, str] | None:
-    """读取嵌入配置。缺失或维度不是 2048 时返回 None，不调用嵌入接口。"""
-    base_url = os.environ.get("EMBEDDING_BASE_URL", "").strip()
-    api_key = os.environ.get("EMBEDDING_API_KEY", "").strip()
-    model = os.environ.get("EMBEDDING_MODEL", "").strip()
-    dim = os.environ.get("EMBEDDING_DIM", "").strip()
-    if not base_url or not api_key or not model:
-        return None
-    try:
-        if int(dim) != _REQUIRED_DIM:
-            return None
-    except ValueError:
-        return None
-    return base_url, api_key, model
 
 
 def _is_uuid(value: str) -> bool:

@@ -1,0 +1,7 @@
+services:
+  api:
+    ports: !override
+      - "127.0.0.1::8000"
+  companion:
+    ports: !override
+      - "127.0.0.1::8001"

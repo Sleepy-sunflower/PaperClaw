@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
 from app.db.migrate import migrate_up
 from app.main import create_app
+from tests.paper_helpers import reset_database
 
 _PASSWORD = "password1"
 
@@ -16,14 +16,10 @@ _PASSWORD = "password1"
 def client(monkeypatch, test_database_url: str):  # type: ignore[no-untyped-def]
     """每个用例使用已迁移的独立测试库，并在结束后清空用户。"""
     migrate_up(test_database_url)
-    with psycopg.connect(test_database_url) as connection:
-        connection.execute("TRUNCATE sessions, users CASCADE")
-        connection.commit()
+    reset_database(test_database_url)
     monkeypatch.setenv("DATABASE_URL", test_database_url)
     yield TestClient(create_app())
-    with psycopg.connect(test_database_url) as connection:
-        connection.execute("TRUNCATE sessions, users CASCADE")
-        connection.commit()
+    reset_database(test_database_url)
 
 
 def _without_request_id(body: dict[str, object]) -> dict[str, object]:

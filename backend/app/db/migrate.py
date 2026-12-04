@@ -7,18 +7,22 @@ from pathlib import Path
 import psycopg
 
 _MIGRATIONS = Path(__file__).parent / "migrations"
-_VERSIONS = ("001_users_sessions", "002_papers_chunks")
+_VERSIONS = (
+    "001_users_sessions",
+    "002_papers_chunks",
+    "003_paper_file_page_count",
+    "004_reader_guidance",
+    "005_reader_configurations",
+)
 
 
 def _ensure_table(connection: psycopg.Connection) -> None:
     """建立记录已应用版本的表。"""
-    connection.execute(
-        """
+    connection.execute("""
         CREATE TABLE IF NOT EXISTS schema_migrations (
             version text PRIMARY KEY
         )
-        """
-    )
+        """)
 
 
 def migrate_up(database_url: str) -> None:

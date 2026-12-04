@@ -41,9 +41,12 @@ def sample_text(word_count: int = 120) -> str:
 
 
 def reset_database(database_url: str) -> None:
-    """清空用户，级联清空会话、文献、片段和任务。"""
+    """清空个人数据并保留内置阅读模板。"""
     with psycopg.connect(database_url) as connection:
-        connection.execute("TRUNCATE sessions, users CASCADE")
+        connection.execute("TRUNCATE sessions, ingest_tasks, chunks, papers CASCADE")
+        connection.execute("DELETE FROM agents WHERE user_id IS NOT NULL")
+        connection.execute("DELETE FROM skills WHERE user_id IS NOT NULL")
+        connection.execute("DELETE FROM users")
         connection.commit()
 
 

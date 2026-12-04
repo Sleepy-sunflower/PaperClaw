@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
-import psycopg
 from fastapi.testclient import TestClient
 
 from app.db.migrate import migrate_up
 from app.main import create_app
+from tests.paper_helpers import reset_database
 
 
 def _client(monkeypatch, database_url: str) -> TestClient:  # type: ignore[no-untyped-def]
     """指向已清空的测试库。"""
     migrate_up(database_url)
-    with psycopg.connect(database_url) as connection:
-        connection.execute("TRUNCATE sessions, users CASCADE")
-        connection.commit()
+    reset_database(database_url)
     monkeypatch.setenv("DATABASE_URL", database_url)
     return TestClient(create_app())
 

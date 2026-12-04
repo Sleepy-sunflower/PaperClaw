@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import psycopg
 from fastapi.testclient import TestClient
 
 from app.db.migrate import migrate_up
 from app.main import create_app
+from tests.paper_helpers import reset_database
 
 _USERNAME = "reader-one"
 _PASSWORD = "password1"
@@ -21,9 +21,7 @@ def test_cleared_data_rejects_old_credentials(
     删掉卷之后重新启动的栈看到的就是一个空库。
     """
     migrate_up(test_database_url)
-    with psycopg.connect(test_database_url) as connection:
-        connection.execute("TRUNCATE sessions, users CASCADE")
-        connection.commit()
+    reset_database(test_database_url)
     monkeypatch.setenv("DATABASE_URL", test_database_url)
     client = TestClient(create_app())
 
@@ -43,9 +41,7 @@ def test_cleared_data_rejects_old_credentials(
         == 200
     )
 
-    with psycopg.connect(test_database_url) as connection:
-        connection.execute("TRUNCATE sessions, users CASCADE")
-        connection.commit()
+    reset_database(test_database_url)
 
     after_clear = client.post(
         "/api/v1/sessions", json={"username": _USERNAME, "password": _PASSWORD}
