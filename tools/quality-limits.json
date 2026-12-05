@@ -1,0 +1,7 @@
+{
+  "bench": {
+    "1": {"max_p95_ms": 100, "min_rps": 15},
+    "10": {"max_p95_ms": 310, "min_rps": 50}
+  },
+  "min_coverage_percent": 100
+}

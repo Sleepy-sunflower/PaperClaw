@@ -13,7 +13,7 @@ from uuid import uuid4
 
 
 def test_readme_startup_health_reports_database_up() -> None:
-    """执行 README 的启动命令后，GET /health 返回 HTTP 200，且数据库为 up。"""
+    """Scenario: The development stack stays isolated. Startup must reach the new stack."""
     root = Path(__file__).resolve().parents[2]
     project = f"paperclaw-startup-{uuid4().hex}"
     command = ["docker", "compose", "-p", project, "--env-file", "tests/e2e-compose.env",

@@ -13,6 +13,7 @@ _VERSIONS = (
     "003_paper_file_page_count",
     "004_reader_guidance",
     "005_reader_configurations",
+    "006_chunks_user_index",
 )
 
 

@@ -127,7 +127,9 @@ make check
 make check-security
 ```
 
-- `make check` 执行完整 pytest、Vitest、TypeScript 类型检查和 OpenSpec 严格校验。数据库和启动用例分配专属容器、卷及回环端口，启动用例读取测试环境文件。无需填写个人 `.env`。每项输出结果，全部通过时命令返回零。
+- `make check` 在完整 pytest 中采集四个后端公共模块的行覆盖率，再检查关键词和向量查询计划、关键词 HTTP 性能、Vitest、TypeScript 和 OpenSpec。每次创建本轮专属的数据库、端口和测量结果，任一必查项失败都会返回非零。[门禁阈值](tools/quality-limits.json)
+- `make bench` 单独采集执行计划和六轮 HTTP 压测结果至 `test-reports/bench.json`。向量由本地生成，API 只绑定临时回环端口，子进程清除嵌入与对话配置。准备好 Docker 即可复跑。[性能报告](reports/bench.md)
+- `make coverage` 单独运行完整 pytest，用测试依赖中的 coverage.py 写出 `test-reports/coverage.json`。在仓库根目录执行 `python -m tools.quality_limits coverage test-reports/coverage.json` 可复核门槛；性能使用 `bench test-reports/bench.json`。Windows 可用上文的 Miniconda 解释器。[覆盖率报告](reports/coverage.md)
 - `make check-security` 分别审计后端和伴随进程的实际解析依赖以及前端锁文件（含开发依赖），扫描 Git 暂存及已跟踪的工作区文件，再运行权限与配置保密用例。新文件请先加入 Git 暂存区。高危、严重、尚无可核实分级的漏洞，密钥扫描命中、回归失败或审计未完成均返回非零。依赖结果包含包名、版本和公告，密钥结果只列规则与位置。
 - 单独保存后端测试报告可运行 `python -m pytest --junitxml=test-reports/junit.xml`，Windows 使用上方指定的解释器。单独运行前端组件测试用 `npm test --prefix frontend`。
 

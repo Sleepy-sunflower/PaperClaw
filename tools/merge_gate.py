@@ -54,10 +54,27 @@ def run_stages(stages):
     return int(bool(failed))
 
 
+def bench(*options):
+    run(sys.executable, "-m", "tools.benchmark", *options,
+        env={**os.environ, "PYTHONPATH": str(ROOT / "backend")})
+
+
+def coverage_gate():
+    from tools.quality_limits import verify
+    from tools.shared_coverage import collect
+    verify("coverage", collect())
+
+
 def main(target):
+    if target == "bench":
+        return run_stages([("检索执行计划与 HTTP 压测", bench)])
+    if target == "coverage":
+        from tools.shared_coverage import collect
+        return run_stages([("pytest 与公共函数覆盖率", collect)])
     if target == "check":
         return run_stages([
-            ("pytest", pytest_gate),
+            ("pytest 与公共函数覆盖率", coverage_gate),
+            ("检索查询计划与性能", lambda: bench("--gate")),
             ("Vitest", lambda: run("npm", "test", cwd=FRONTEND)),
             ("TypeScript", lambda: run("node", "node_modules/typescript/bin/tsc", "--noEmit", cwd=FRONTEND)),
             ("OpenSpec", lambda: run("openspec", "validate", "--all", "--strict")),

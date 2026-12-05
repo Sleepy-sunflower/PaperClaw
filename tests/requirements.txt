@@ -1,4 +1,5 @@
 -r ../backend/requirements.txt
 -r ../companion/requirements.txt
 pytest>=8,<10
+coverage>=7.10,<8
 pip-audit>=2.9,<3

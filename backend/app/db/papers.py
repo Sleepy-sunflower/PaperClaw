@@ -401,12 +401,16 @@ def search_keyword_passages(
     terms: list[str],
 ) -> list[PassageHit]:
     """在同一个片段内逐词做大小写不敏感的字面匹配。"""
+    return _read_passage_hits(database_url, *keyword_passage_query(user_id, terms))
+
+
+def keyword_passage_query(user_id: str, terms: list[str]) -> tuple[str, dict[str, object]]:
+    """返回检索和执行计划共用的参数化语句。"""
     patterns = []
     for term in terms:
         escaped = term.replace("\\", r"\\").replace("%", r"\%").replace("_", r"\_")
         patterns.append(f"%{escaped}%")
-    return _read_passage_hits(
-        database_url,
+    return (
         f"""
         SELECT {_PASSAGE_COLUMNS}
         {_READY_PASSAGES}
@@ -426,8 +430,14 @@ def search_vector_passages(
     paper_ids: list[str] | None = None,
 ) -> list[PassageHit]:
     """在用户已入库的片段内按余弦距离检索。"""
-    return _read_passage_hits(
-        database_url,
+    return _read_passage_hits(database_url, *vector_passage_query(user_id, embedding, paper_ids))
+
+
+def vector_passage_query(
+    user_id: str, embedding: list[float], paper_ids: list[str] | None = None,
+) -> tuple[str, dict[str, object]]:
+    """保留线上向量检索的筛选、排序和参数。"""
+    return (
         f"""
         WITH scored AS (
             SELECT {_PASSAGE_COLUMNS},
