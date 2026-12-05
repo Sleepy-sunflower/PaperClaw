@@ -12,12 +12,13 @@ import psycopg
 def temporary_database():
     name = f"paperclaw-check-{uuid4().hex}"
     subprocess.run(
-        ["docker", "run", "-d", "--name", name, "-p", "127.0.0.1::5432",
+        ["docker", "create", "--name", name, "-p", "127.0.0.1::5432",
          "-e", "POSTGRES_USER=paperclaw", "-e", "POSTGRES_PASSWORD=pytest-only-password",
          "-e", "POSTGRES_DB=paperclaw_test", "pgvector/pgvector:pg16"],
         check=True,
     )
     try:
+        subprocess.run(["docker", "start", name], check=True)
         address = subprocess.check_output(["docker", "port", name, "5432/tcp"], text=True).strip()
         url = f"postgresql://paperclaw:pytest-only-password@{address}/paperclaw_test"
         for _ in range(60):

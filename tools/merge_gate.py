@@ -12,11 +12,13 @@ ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
 AUTH_TESTS = [
     "tests/failure/test_paper_ingest_failures.py::test_missing_token_is_rejected",
+    "tests/failure/test_paper_ingest_failures.py::test_another_user_cannot_read_the_paper",
     "tests/failure/test_paper_file_api_failures.py",
     "tests/failure/test_search_failures.py::test_missing_or_invalid_token_cannot_search",
     "tests/normal/test_search.py::test_another_users_identical_text_stays_private",
     "tests/failure/test_question_failures.py",
     "tests/normal/test_questions.py::test_whole_library_retrieves_only_the_current_users_ready_passages",
+    "tests/normal/test_questions.py::test_identical_uploads_keep_each_readers_search_and_question_sources_private",
     "tests/normal/test_index_html.py",
 ]
 
