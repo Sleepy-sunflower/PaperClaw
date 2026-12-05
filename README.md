@@ -103,6 +103,8 @@ python tools/db_inspect.py --project paperclaw-e2e --env-file tests/e2e-compose.
 
 ## 测试
 
+第二阶段验收从[七类核查索引](reports/README.md)开始。索引给出干净克隆的复跑命令，并链接历史评审、权限隔离、事务回滚、并发删除及检索性能的实测记录。
+
 合并检查需要 Git、GNU Make、Python、Node.js 24 和运行中的 Docker。Docker Compose 需支持 `!override`（2.24.4 或更新）。CI 使用 Python 3.12，本机 Windows 可用 AGENTS.md 中的 Miniconda。Windows 在 PowerShell 安装工具后重新打开终端。
 
 ```powershell
