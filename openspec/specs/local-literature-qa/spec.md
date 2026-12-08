@@ -34,32 +34,37 @@
 
 ### Requirement: Answers retrieve only eligible local passages
 
-针对有效提问，系统 MUST 在已入库片段中进行向量检索，先限定当前用户和该 Agent 绑定的文献范围，再按既有余弦距离 `<= 0.70`、稳定同分次序取最多 5 条。全库 Agent MUST 只查询当前用户的已入库文献，指定范围 Agent MUST 只查询其有效绑定集合内的文献。范围为空或成功检索但没有合格片段时，系统 MUST 返回「资料里没有相关内容」，且 MUST NOT 调用对话模型。嵌入不可用 MUST 作为 HTTP 503 `unavailable` 返回，不能解释为没有相关内容。
+针对有效提问，系统 MUST 先按令牌所属用户、Agent 的有效绑定及可选 `paper_id` 取交集，只在其中已入库的原文中执行向量与关键词两路检索。向量候选 MUST 满足既有余弦距离 `<= 0.70`；问题中的有效术语可独立产生命中。系统 SHALL 按相关性融合两路结果并去除重复片段，同分时保持稳定次序。输出最多十个有证据的出处窗口，可少于十个。成功但两路均无合格证据或范围为空时，系统 MUST 返回「资料里没有相关内容」且不调用对话模型。检索依赖不可用 MUST 作为 HTTP 503 `unavailable` 处理。
 
 #### Scenario: Single paper retrieval filters before ranking
 
-- **WHEN** Agent 只有一篇绑定文献或请求将 Agent 的范围缩小为一篇，且本人的其他文献及他人的文献有分数更高的片段
-- **THEN** 送入模型及列为出处的片段全部出自所选文献，选定文献的片段仍可进入前五
+- **WHEN** Agent 仅绑定一篇或请求缩小为一篇，其他文献在任一路有更高排名
+- **THEN** 两路候选、补读原文、模型输入与最终出处均限于该篇
 
 #### Scenario: Bound collection retrieval excludes higher ranked papers
 
-- **WHEN** Agent 绑定多篇文献，本人未绑定的文献和他人文献也有相关且分数更高的片段
-- **THEN** 同一次问答可取得多篇绑定文献的出处，未绑定和他人的片段均不参加排序
+- **WHEN** 多篇绑定文献分别包含复合问题所需证据，未绑定或他人的文献也含匹配术语
+- **THEN** 两路均在授权集合内排序，来自不同绑定文献的相关证据可共同入选
 
 #### Scenario: Whole library retrieves only the current user's ready passages
 
-- **WHEN** 用户选择全库 Agent，本人有多篇已入库文献和未完成的上传，其他用户有同样相关的正文
-- **THEN** 只返回本人已入库的片段，之后入库的文献也可检索，保持阈值、顺序与结果上限
+- **WHEN** 使用全库 Agent，且有新入库文献、未完成的上传和他人上传的相同正文
+- **THEN** 只有本人已入库文献参加两路排序，新入库文献可立即命中
 
 #### Scenario: No relevant passage skips the chat model
 
-- **WHEN** Agent 的授权范围为空，包括最后一篇绑定的文献已删除，或检索成功但所有片段均超出距离阈值
-- **THEN** 返回无命中并显示「资料里没有相关内容」，未调用对话模型，不回退到全库
+- **WHEN** 绑定范围为空，或检索成功但既无合格向量也无有效关键词命中
+- **THEN** 返回无命中结果，无模型调用，无扩大范围的重试
 
 #### Scenario: Retrieval outage is distinct from insufficient evidence
 
-- **WHEN** 有可检索文献，但生成问题向量时嵌入配置缺失、服务失败或响应无效
-- **THEN** 返回 HTTP 503 `unavailable`，没有无命中提示、出处或对话模型请求
+- **WHEN** 范围内有文献，但嵌入配置缺失、服务失败或响应无效，即使关键词恰能命中
+- **THEN** 返回 HTTP 503 `unavailable`，没有无命中提示、出处或对话请求
+
+#### Scenario: Lexical and semantic evidence complement each other
+
+- **WHEN** 一个实验名只有关键词命中，另一段以同义表述只被向量命中，还有同一片段被两路同时命中
+- **THEN** 在候选充足且最终预算可容纳的测试材料中，两类独有证据均进入模型，重复命中只出现一次；无关的通用词不能单独支撑回答
 
 ### Requirement: Each model request uses the current question and reading guidance
 
@@ -104,7 +109,7 @@
 
 Agent 选项 MUST 只列出本人配置和相应提问范围，且提交继续携带 `agent_id`。从管理页签切回「提问」，系统 MUST 保留草稿并刷新 Agent 与文献列表。选中的 Agent 仍有效时保持选择，已删除时改选可用的初始 Agent 或列表第一项并告知用户。列表加载失败时 MUST 保留草稿并提供重试。无 Agent 时提示创建，空文献库时提示入库并提供返回文献库的入口，指定范围为空时提示重新绑定。
 
-一条回复的资料 MUST 显示在该回复下方，使用后端返回的编号、文件名、页码和原文片段。回复中有效的 `[n]` 可标示为该回复的引用。若没有可匹配的编号，仍展示该轮的参考资料。资料标题 MUST 可用鼠标、触摸或键盘操作，点击后在本条回复下展开对应原文，再点击同一条目时收起。展开或收起片段 MUST 使用已收到的资料，无需另发请求。问题、回答、文件名和原文片段 MUST 按文本呈现。
+一条回复的资料 MUST 显示在该回复下方，使用后端返回的编号、文件名、页码和原文片段。回复中有效的 `[n]` 可标示为该回复的引用。若没有可匹配的编号，仍展示该轮的参考资料。资料标题 MUST 可用鼠标、触摸或键盘操作，点击后在本条回复下展开对应原文，再点击同一条目时收起。展开或收起片段 MUST 使用已收到的资料，无需另发请求。问题、文件名和原文片段 MUST 按字面文本呈现。助手正文 SHALL 支持基本 Markdown，包括标题、段落、粗体、斜体、有序与无序列表、引用块、行内代码、围栏代码块和显式 HTTP(S) 链接。流式增量须及时可读，跨增量的标记闭合后呈现对应格式。原始 HTML 须作为字面文字，代码须保留空白；图片只显示替代文本，其他协议的链接只显示文字。渲染 MUST NOT 自动请求外部资源。正文中的 `[1]`、`[1, 2]` 等出处编号 MUST 保留给读者核对。
 
 已展开的片段 MUST 提供打开对应 PDF 页的操作，读取原件时重新发送 Bearer 令牌。关闭、替换或离开预览时 MUST 释放旧临时对象地址。原件已删除或读取失败时 MUST 清除旧预览并提供明确反馈。
 
@@ -146,7 +151,7 @@ Agent 选项 MUST 只列出本人配置和相应提问范围，且提交继续�
 #### Scenario: Reader renders streamed content as text and cancels on exit
 
 - **WHEN** 回答流包含类似 HTML 的字符，用户在流未结束时重复点击发送并离开阅读助手工作区
-- **THEN** 回答按文本逐段显示，没有额外提交，离开后会取消当前流
+- **THEN** 类似 HTML 的字符在正文中逐段按字面显示，没有额外提交，离开后会取消当前流
 
 #### Scenario: Citation opens and collapses its own excerpt
 
@@ -162,3 +167,103 @@ Agent 选项 MUST 只列出本人配置和相应提问范围，且提交继续�
 
 - **WHEN** 资料对应的文件在回答生成后被删除，用户尝试打开对应 PDF
 - **THEN** 页面清除旧 PDF，提示原件已不可用并可重新提问
+
+#### Scenario: Markdown remains readable across streamed deltas
+
+- **WHEN** 一轮回答分次返回标题、段落、跨两次增量的粗体、斜体、有序与无序列表、引用块、行内代码及多行围栏代码，正文带有 `[1]` 和 `[1, 2]`
+- **THEN** 第一段文字在下一次增量前可见；标记完整后展示相应格式，代码缩进和换行保留。结束后可由原编号查到该轮片段，统计行使用普通段落的文字样式
+
+#### Scenario: Only answer prose receives safe formatting
+
+- **WHEN** 回答包含普通网页链接、其他协议链接、图片和类似 HTML 的字样，问题与出处片段也含有 Markdown 标记
+- **THEN** 普通网页链接仅在用户激活后导航，其他协议只显示标签文字，图片只显示替代文字，类似 HTML 的字样可读且不会创建对应元素。页面没有因渲染发起远程资源请求；问题与片段保留字面字符
+
+#### Scenario: An interrupted Markdown answer stays readable
+
+- **WHEN** 粗体或代码围栏尚未闭合时回答中断
+- **THEN** 已收到的内容仍可读且标为未完成，失败提示、重试按钮及该轮出处仍可操作，重试时旧正文由本次结果替换
+
+### Requirement: Expanded reading evidence remains attributable to its original page
+
+系统 SHALL 按同一文献、同一页内可验证的相邻位置扩读命中前后原文，合并相交窗口并消除重叠字符。提供给模型的每个编号 MUST 与该轮可展开的 `sources` 编号、正文和 PDF 页码相符。位置无法确认时 MUST 只引用能定位的命中原文。每个窗口保留代表命中的 `chunk_id`；相邻页的独立命中使用各自的页码和出处编号。
+
+#### Scenario: The answer and its citation share expanded context
+
+- **WHEN** 命中片段末尾截在一个数字中间，同页下一片段补全该数，而另一个候选的扩读区间与之相交
+- **THEN** 合并后完整数字可在模型输入和展开的同一编号中核对，重叠部分只出现一次，点击出处可打开正确 PDF 页
+
+#### Scenario: Page boundaries and legacy positions are respected
+
+- **WHEN** 命中位于页边、旧片段的顺序尚无法验证，或相邻文字属于另一文献
+- **THEN** 可定位处只按同页已验证邻段扩读，其余只使用命中原文；不得推测顺序、跨文件或把另一页文字挂在当前页码上
+
+### Requirement: Each reply discloses its retrieval evidence and keywords
+
+本轮等待及流式生成期间，页面 MUST 隐藏该轮「参考资料」标题、统计、片段入口及原文预览；已收到的出处保留到终态，其他轮次的展开状态不受影响。流中断后按失败反馈展示该轮已收到的出处；旧版成功响应缺少关键词字段时仅提供已有出处入口。收到本轮最终关键词数据的正常回答和成功无命中回复 MUST 在回答末尾显示「参考资料」，下一行显示「参考了：x 篇文献 · y 个片段 · z 个关键词」。以实际整数替换 x、y、z。全角冒号后直接跟第一个数字，每个数字与量词间、每个中点两侧各有一个半角空格。统计行 MUST 与回答正文的字体、字号、字重、颜色和行高一致，无独立边框或底色。三个数量短语各自带完整下划线，前缀和分隔符为普通文字。
+
+x MUST 按最终出处的 `paper_id` 去重，y MUST 为送入模型且能展开核对的最终片段数，含未被回答点名者。z MUST 为服务端实际用于本轮词法检索的不同词项数，按服务端去重后的顺序和拼写展示，完整短语计一项，包含已查询但未命中的词。
+
+三个数量短语 MUST 分别可通过鼠标、触摸或键盘展开。详情默认收起，显示于统计行正下方；每条回复最多展开一类，切换时收起前一类，再点当前项时全部收起。其他轮次的展开状态独立。文献列表每篇显示一次文件名；片段列表显示原始编号、文件名、页码和相应的「已引用」标记，支持展开原文及查看对应 PDF 页；关键词按「检索词：xxx · yyy」展示。三类详情 MUST 使用该轮已收到的数据，展开、切换或收起均不重新执行检索或生成回答。
+
+每个最终片段 SHALL 按实际检索结果显示「余弦相似度 xxx」或「关键词 xxx」，双路命中时两项均显示。相似度保留两位小数。合并多个命中时取最高相似度和去重的实际命中词，扩展邻段不新增命中依据。旧响应缺少命中信息时仍可展开和查看原文。
+
+#### Scenario: Each passage displays its retrieval methods
+
+- **WHEN** 一轮回答包含仅向量命中、仅词法命中和双路命中的出处，或同页多个命中合并成同一个最终片段
+- **THEN** 每条只列自身的实际命中依据；合并条目显示贡献命中的最高相似度及关键词并集，其他轮次、其他文献和未命中的查询词不计入
+
+#### Scenario: Counts match visible details
+
+- **WHEN** 两篇文献共提供三个最终片段，回答只引用其中一个，实际查询的去重词项是“强化学习”“reinforcement learning”“RL”
+- **THEN** 「参考资料」下一行的可见文本精确为「参考了：2 篇文献 · 3 个片段 · 3 个关键词」；三个带下划线的入口都可单独聚焦，初始均为收起
+
+#### Scenario: Only the selected reference detail is visible
+
+- **WHEN** 依次点选「2 篇文献」「3 个片段」「3 个关键词」，再点一次「3 个关键词」
+- **THEN** 依次只显示两个文件名、三个编号片段、「检索词：强化学习 · reinforcement learning · RL」，最后收起全部详情。切换和收起不触发网络请求
+
+#### Scenario: A passage retains its original citation
+
+- **WHEN** 在片段列表展开正文引用的片段，再选择「查看 PDF」并关闭预览
+- **THEN** 该条目的编号、文件名、页码、原文和引用标记均对应本轮出处，PDF 打开在该页；返回后能够继续通过键盘操作该条目
+
+#### Scenario: Empty evidence and failed requests remain distinguishable
+
+- **WHEN** 某轮无命中但查询了两个词，另一轮有向量命中且关键词为空，或回答在返回最终统计之前中断
+- **THEN** 第一轮显示「参考了：0 篇文献 · 0 个片段 · 2 个关键词」，零项入口可展开对应的空状态；第二轮显示实际文献、片段数和「0 个关键词」，关键词详情提示未使用关键词；中断的回复保留失败提示及已收到的出处，不显示虚构的统计
+
+#### Scenario: Retrying replaces only the affected turn
+
+- **WHEN** 第一轮已展开文献列表，第二轮中断后重试成功，用户在第二轮用键盘打开关键词详情
+- **THEN** 第一轮列表仍展开，第二轮只显示重试结果的统计及词项；连续提问、切换 Agent 或操作其他轮次均不会串用数据
+
+#### Scenario: In-flight sources appear only after the turn ends
+
+- **WHEN** 上一轮已展开文献列表，新一轮先返回出处、暂停，再逐段返回正文，最后正常结束
+- **THEN** 等待首段及生成正文时，新一轮均无参考资料标题、统计或片段按钮；上一轮文献列表一直可读。新一轮结束后仅出现一份参考资料标题及统计，三个详情默认收起，切换时无需重新检索
+
+### Requirement: Question templates fill the active reader draft
+
+阅读助手 SHALL 将当前 Agent 的问题模板按保存顺序排列在提问框上方、输入区外框之外。每个模板 MUST 独占一个带可见边界的小框，模板之间留有间距，模板组与提问框不共用外框。模板须支持鼠标、触摸和键盘激活。没有模板时页面 MUST 隐藏模板区域并收回其占位。模板按钮 MUST 按保存顺序从左到右排列，剩余宽度不足时开始下一行。模板组 MUST NOT 显示滚动条。单个模板超出一整行的宽度时应在按钮内换行，完整文字可读，可用 Tab 依次聚焦并激活。窄屏和长对话中输入框、Agent 选择和发送控件 MUST 保持可达。
+
+点选模板 MUST 将完整文本填入空草稿并聚焦输入框。已有草稿时追加一个换行和模板，超过 1000 字符时保留原草稿并提示。点击模板 MUST NOT 发起问答。切换 Agent 或从管理页返回时，模板随最新配置刷新，已有草稿可继续编辑，各轮回复仍归属于原提问。
+
+#### Scenario: Suggestions follow the selected agent
+
+- **WHEN** 从有三个模板的 Agent 切换到无模板的 Agent，再从管理页返回
+- **THEN** 最初有三个按序排列、各自带边界的小框，均位于提问框外；切换后该区域消失，返回时显示所选 Agent 的最新配置并保留草稿
+
+#### Scenario: Applying a template is editable and preserves input
+
+- **WHEN** 用鼠标或键盘在空草稿和已有文字的草稿中点选模板，再修改文字并按 Enter
+- **THEN** 点选只填充或追加并聚焦输入框，超长时提示且保留草稿；提交仅发送一次，使用当前 Agent 和最终草稿
+
+#### Scenario: Template cards fit the narrow composer
+
+- **WHEN** 在 320 CSS 像素宽的长对话中显示五个模板，其中含长文本
+- **THEN** 五个模板按序换行，模板组无需单独滚动。键盘可选中末项并填入全文，窄屏没有页面级横向溢出，编辑和发送仍可达
+
+#### Scenario: Template rows follow available width
+
+- **WHEN** 三个问题中任意两个长问题均无法并排，或一行能容纳两个中等问题但放不下三个
+- **THEN** 长问题各占一行；中等问题先排两个，第三个排在下一行左侧

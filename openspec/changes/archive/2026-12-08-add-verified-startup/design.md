@@ -1,6 +1,6 @@
 ## Context
 
-现有的 [Makefile](../../../Makefile) 已将两项目标委托给 [tools/merge_gate.py](../../../tools/merge_gate.py)。常规门禁包含用宿主机回环端口连接临时 PostgreSQL 的测试与压测。安全门禁包括实时依赖审计。独立的 [问答验收](../../../tests/e2e_questions.py) 会启动自己的 Compose 项目，上传合成 PDF，并调用 [受控网关](../../../tests/stub_qa_gateway.py)。日常栈另有一次性迁移、后台入库进程和持久卷。[部署定义](../../../docker-compose.yml)
+现有的 [Makefile](../../../../Makefile) 已将两项目标委托给 [tools/merge_gate.py](../../../../tools/merge_gate.py)。常规门禁包含用宿主机回环端口连接临时 PostgreSQL 的测试与压测。安全门禁包括实时依赖审计。独立的 [问答验收](../../../../tests/e2e_questions.py) 会启动自己的 Compose 项目，上传合成 PDF，并调用 [受控网关](../../../../tests/stub_qa_gateway.py)。日常栈另有一次性迁移、后台入库进程和持久卷。[部署定义](../../../../docker-compose.yml)
 
 ## Goals / Non-Goals
 

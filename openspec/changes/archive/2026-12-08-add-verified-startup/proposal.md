@@ -20,4 +20,4 @@
 
 ## Impact
 
-预计涉及根目录入口、工具引导与缓存、问答验收的端口分配、README 和复跑记录。继续使用 [现有门禁](../../../tools/merge_gate.py)、[问答验收](../../../tests/e2e_questions.py)、[Compose 配置](../../../docker-compose.yml) 和 [健康接口](../../../backend/app/services/health.py)。本变更沿用现有认证、数据持久化和主干门禁约定。
+预计涉及根目录入口、工具引导与缓存、问答验收的端口分配、README 和复跑记录。继续使用 [现有门禁](../../../../tools/merge_gate.py)、[问答验收](../../../../tests/e2e_questions.py)、[Compose 配置](../../../../docker-compose.yml) 和 [健康接口](../../../../backend/app/services/health.py)。本变更沿用现有认证、数据持久化和主干门禁约定。
