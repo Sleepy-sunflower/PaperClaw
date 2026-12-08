@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import time
 import uuid
@@ -95,19 +96,26 @@ def isolated_stack() -> Iterator[tuple[httpx.Client, Path]]:
         "-f",
         str(override),
     ]
+    env = {key: value for key, value in os.environ.items()
+           if key != "DATABASE_URL" and not key.startswith(
+               ("COMPOSE_", "POSTGRES_", "LLM_", "EMBEDDING_", "PAPERCLAW_TEST_")
+           )}
     try:
         subprocess.run(
             [*compose, "up", "--build", "-d", "api", "worker", "qa-gateway"],
             cwd=ROOT,
+            env=env,
             check=True,
         )
-        address = subprocess.check_output([*compose, "port", "api", "8000"], cwd=ROOT, text=True).strip()
+        address = subprocess.check_output([*compose, "port", "api", "8000"], cwd=ROOT, env=env, text=True).strip()
+        if not address.startswith("127.0.0.1:"):
+            raise RuntimeError("问答验收栈未绑定回环地址")
         base = "http://" + address
         assert wait_http_ok(base + "/health", attempts=35), "测试 API 未就绪"
         with httpx.Client(base_url=base, timeout=15) as client:
             yield client, scratch
     finally:
-        subprocess.run([*compose, "down", "-v"], cwd=ROOT, check=True)
+        subprocess.run([*compose, "down", "-v", "--rmi", "local"], cwd=ROOT, env=env, check=True)
 
 
 def register(client: httpx.Client, username: str) -> dict[str, str]:

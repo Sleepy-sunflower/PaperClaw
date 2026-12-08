@@ -27,8 +27,11 @@ def install_archive(cache, name, url, digest, executable):
         return target
     with tempfile.TemporaryDirectory(dir=cache) as tmp:
         archive = Path(tmp) / "download"
-        with urllib.request.urlopen(url, timeout=90) as response, archive.open("wb") as output:
-            shutil.copyfileobj(response, output)
+        try:
+            with urllib.request.urlopen(url, timeout=90) as response, archive.open("wb") as output:
+                shutil.copyfileobj(response, output)
+        except OSError as error:
+            raise RuntimeError(f"{name} 下载未完成，请检查网络或磁盘后重试") from error
         with archive.open("rb") as data:
             if hashlib.file_digest(data, "sha256").hexdigest() != digest:
                 raise RuntimeError(f"{name} 下载校验失败，请重试")

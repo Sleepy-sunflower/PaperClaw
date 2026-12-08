@@ -6,6 +6,9 @@ on:
 
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash
 
 jobs:
   linux:
@@ -21,9 +24,24 @@ jobs:
           bash ./paperclaw.sh
           curl -fsS -o /dev/null http://localhost:8000/
           curl -fsS http://localhost:8000/health
-      - name: Preserve an account and its original PDF across a second run
+      - name: Seed a paper and fill optional fields with local test values
         run: |
+          sed -i -E '/^(LLM|EMBEDDING)_BASE_URL=$/s|$|http://127.0.0.1:9|; /^(LLM|EMBEDDING)_(API_KEY|MODEL)=$/s/$/config-test-only/; /^EMBEDDING_DIM=$/s/$/2048/' .env
           python=(tmp/startup/linux-*/venv-*/bin/python)
           "${python[0]}" -m tests.verified_start_persistence seed http://localhost:8000
-          bash ./paperclaw.sh
+      - name: An unavailable npm audit service blocks redeployment
+        run: |
+          if npm_config_registry=http://127.0.0.1:9 npm_config_fetch_retries=0 bash ./paperclaw.sh > "$RUNNER_TEMP/audit-outage.log" 2>&1; then
+            echo "Expected an unsuccessful security gate"; exit 1
+          fi
+          grep -F '失败 前端依赖' "$RUNNER_TEMP/audit-outage.log"
+          if grep -qF '[5/6]' "$RUNNER_TEMP/audit-outage.log"; then exit 1; fi
+          python=(tmp/startup/linux-*/venv-*/bin/python)
+          "${python[0]}" -m tests.verified_start_persistence check http://localhost:8000
+      - name: Restore normal verification and check the original account and PDF
+        run: |
+          bash ./paperclaw.sh | tee "$RUNNER_TEMP/warm-start.log"
+          grep -F 'LLM 配置齐全（尚未实测真实服务）' "$RUNNER_TEMP/warm-start.log"
+          grep -F 'EMBEDDING 配置齐全（尚未实测真实服务）' "$RUNNER_TEMP/warm-start.log"
+          python=(tmp/startup/linux-*/venv-*/bin/python)
           "${python[0]}" -m tests.verified_start_persistence check http://localhost:8000
