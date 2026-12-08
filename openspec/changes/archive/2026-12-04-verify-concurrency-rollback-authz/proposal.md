@@ -17,4 +17,4 @@
 
 ## Impact
 
-范围对应[第二阶段验收计划](../../../docs/第二阶段验收计划.md)的第二步。验收沿用 `paper-ingest`、`paper-file-management`、`paper-retrieval` 和 `local-literature-qa` 的接口约定，检查现有入库事务的提交边界。预计改动集中在后端测试和三份报告，沿用现有测试数据库、模型测试替身和项目检查入口。
+范围对应[第二阶段验收计划](../../../../docs/第二阶段验收计划.md)的第二步。验收沿用 `paper-ingest`、`paper-file-management`、`paper-retrieval` 和 `local-literature-qa` 的接口约定，检查现有入库事务的提交边界。预计改动集中在后端测试和三份报告，沿用现有测试数据库、模型测试替身和项目检查入口。

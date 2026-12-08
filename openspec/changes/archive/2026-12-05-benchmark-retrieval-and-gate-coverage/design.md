@@ -1,6 +1,6 @@
 ## Context
 
-当前 `make check` 用专属 PostgreSQL 运行完整 pytest，再执行 Vitest、TypeScript 和 OpenSpec；CI 的 `check` 作业调用同一入口，时限为 30 分钟。`tests/requirements.txt` 和 `pyproject.toml` 尚未声明覆盖率工具或统计范围。检索已通过 [HTTP 接口](../../../backend/app/api/search.py) 和[数据库查询](../../../backend/app/db/papers.py)实施用户与入库状态过滤。关键词在同一片段按字面匹配所有词，向量检索按余弦距离筛选、稳定排序，均最多返回五条。
+当前 `make check` 用专属 PostgreSQL 运行完整 pytest，再执行 Vitest、TypeScript 和 OpenSpec；CI 的 `check` 作业调用同一入口，时限为 30 分钟。`tests/requirements.txt` 和 `pyproject.toml` 尚未声明覆盖率工具或统计范围。检索已通过 [HTTP 接口](../../../../backend/app/api/search.py) 和[数据库查询](../../../../backend/app/db/papers.py)实施用户与入库状态过滤。关键词在同一片段按字面匹配所有词，向量检索按余弦距离筛选、稳定排序，均最多返回五条。
 
 ## Goals / Non-Goals
 
