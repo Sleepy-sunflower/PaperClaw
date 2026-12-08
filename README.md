@@ -2,7 +2,29 @@
 
 文献引路是面向个人研究的文献阅读助手。上传论文后，你可以检索自己的文献库，围绕选定的文献提问，并从回答中的引用回到 PDF 原页。
 
-## 环境准备
+## 从干净克隆验收并启动
+
+准备 Git、Bash 和可运行 Linux 容器的 Docker（含 Compose 2.24.4 或更高版本）。Windows 使用 Git for Windows 和 Docker Desktop。克隆仓库后进入仓库根目录，在 PowerShell 运行：
+
+```powershell
+.\paperclaw.cmd
+```
+
+在 Linux 的 Bash 运行：
+
+```bash
+bash ./paperclaw.sh
+```
+
+入口依次检查 Docker 和端口、准备项目工具及配置、运行常规门禁、安全门禁、隔离问答，再启动日常服务。首次运行需要能访问 GitHub Releases、Node.js、PyPI、npm 和容器镜像仓库。项目使用自己的 Python、Node、OpenSpec 和 Gitleaks；再次运行复用工具，但会重新执行验收及在线依赖审计。
+
+首次运行自动生成本克隆的数据库密码和 `.env`。已有配置和数据库卷会保留。若提示已有数据库卷但缺少配置，请恢复原 `.env`。模型凭证可稍后按下文填写。隔离问答通过代表实际接口、检索、出处和流式回答通过受控样例；真实模型的效果须另外评测。
+
+命令成功退出后，打开 [首页](http://localhost:8000/) 或 [健康接口](http://localhost:8000/health)。首页应可注册和登录，健康接口应返回 `status=ok` 和 `checks.database=up`。若要在同机验收第二份克隆，请在启动前为该终端设置独立的 `COMPOSE_PROJECT_NAME`、`PAPERCLAW_HTTP_PORT`、`PAPERCLAW_COMPANION_PORT`；后续运维该克隆时沿用这三项设置。默认端口为 8000 和 8001。
+
+准备或验收失败时，按终端标出的阶段处理后重跑同一命令。部署阶段可用 `docker compose ps -a` 和 `docker compose logs migrate worker api` 检查。停止日常服务用 `docker compose down`，数据库保存在卷中。
+
+## 手工配置与启动
 
 安装 Git 和 Docker（含 Docker Compose），启动 Docker 后，在 PowerShell 中下载项目并创建配置文件。
 

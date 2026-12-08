@@ -84,11 +84,15 @@ def write_first_env(root, volume_exists):
             tmp.unlink(missing_ok=True)
             raise
     try:
-        os.link(tmp, path)
+        if os.name == "nt":
+            # On Windows rename is atomic and fails if the destination exists.
+            tmp.rename(path)
+        else:
+            os.link(tmp, path)
     except FileExistsError:
         pass
     finally:
-        tmp.unlink()
+        tmp.unlink(missing_ok=True)
 
 
 def local_settings(env):
@@ -140,16 +144,23 @@ def run_gates(python, env):
         result = subprocess.run([python, "-m", *args], cwd=ROOT, env=test_env)
         if result.returncode:
             raise RuntimeError(f"{stage} 失败（退出码 {result.returncode}），修复后重新运行入口")
+        print(f"{stage} 通过", flush=True)
 
 
 def http_ready(url):
-    with urllib.request.urlopen(url + "/", timeout=3) as page:
-        if page.status != 200 or page.headers.get_content_type() != "text/html":
-            return False, "首页"
-    with urllib.request.urlopen(url + "/health", timeout=3) as health:
-        body = json.load(health)
-        ready = health.status == 200 and body.get("status") == "ok" and body.get("checks", {}).get("database") == "up"
-        return ready, "数据库健康检查"
+    try:
+        with urllib.request.urlopen(url + "/", timeout=3) as page:
+            if page.status != 200 or page.headers.get_content_type() != "text/html":
+                return False, "首页"
+    except OSError:
+        return False, "首页"
+    try:
+        with urllib.request.urlopen(url + "/health", timeout=3) as health:
+            body = json.load(health)
+            ready = health.status == 200 and body.get("status") == "ok" and body.get("checks", {}).get("database") == "up"
+            return ready, "数据库健康检查"
+    except (OSError, ValueError):
+        return False, "数据库健康检查 /health"
 
 
 def probe(project, env, url, timeout=90):
@@ -167,12 +178,9 @@ def probe(project, env, url, timeout=90):
         if worker.get("State") in ("dead", "exited"):
             raise RuntimeError("worker 后台入库进程已退出")
         if migration.get("State") == "exited" and worker.get("State") == "running":
-            try:
-                ready, reason = http_ready(url)
-                if ready:
-                    return
-            except (OSError, ValueError) as error:
-                reason = "首页或 /health 无法就绪（" + type(error).__name__ + "）"
+            ready, reason = http_ready(url)
+            if ready:
+                return
         time.sleep(1)
     raise RuntimeError(f"{reason} 等待超时")
 
@@ -197,5 +205,5 @@ if __name__ == "__main__":
     try:
         main(Path(sys.argv[1]).resolve())
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
-        print(f"验收或启动失败：{exc}。修正后重新运行入口。", file=sys.stderr)
+        print(f"验收或启动失败：{exc}。部署诊断可用 docker compose ps -a 和 docker compose logs migrate worker api。", file=sys.stderr)
         sys.exit(1)

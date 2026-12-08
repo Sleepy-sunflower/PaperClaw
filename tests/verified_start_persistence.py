@@ -3,7 +3,6 @@ import argparse
 import hashlib
 import json
 import secrets
-from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx

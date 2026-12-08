@@ -46,6 +46,7 @@ check_port() {
     fail "Port $port is in use outside this checkout. Choose a free deployment port and retry."
   fi
 }
+[[ "${PAPERCLAW_HTTP_PORT:-8000}" != "${PAPERCLAW_COMPANION_PORT:-8001}" ]] || fail 'The two deployment ports must be different.'
 check_port "${PAPERCLAW_HTTP_PORT:-8000}" api 8000
 check_port "${PAPERCLAW_COMPANION_PORT:-8001}" companion 8001
 
