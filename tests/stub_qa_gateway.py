@@ -67,7 +67,20 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
+        if question == "gravity browser progressive":
+            (self.scratch / "browser-sources.ready").touch()
+            until = time.monotonic() + 15
+            while not (self.scratch / "browser-first-delta.release").exists():
+                if time.monotonic() >= until:
+                    return
+                time.sleep(0.05)
         self.delta(FIRST)
+        if question == "gravity second turn":
+            self.delta(
+                "\n\n## 实验方法\n\n**校准** [1]\n\n"
+                "```text\n  " + "measurement " * 30 + "\n```\n\n"
+                "![仪器示意](/markdown-preview-image.png)\n\n"
+            )
         if "interrupt" in question and attempt == 1:
             return
         if question in (

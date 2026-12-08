@@ -7,12 +7,15 @@ export type QuestionSource = {
   filename: string;
   page: number;
   excerpt: string;
+  cosine_similarity?: number;
+  matched_keywords?: string[];
 };
 
 type Outcome = "answered" | "no_match";
 type Handlers = {
   sources: (sources: QuestionSource[]) => void;
   delta: (text: string) => void;
+  keywords?: (terms: string[]) => void;
 };
 
 function isSource(value: unknown): value is QuestionSource {
@@ -29,7 +32,12 @@ function isSource(value: unknown): value is QuestionSource {
     typeof source.paper_id === "string" &&
     typeof source.file_id === "string" &&
     typeof source.filename === "string" &&
-    typeof source.excerpt === "string"
+    typeof source.excerpt === "string" &&
+    (source.cosine_similarity === undefined ||
+      Number.isFinite(source.cosine_similarity)) &&
+    (source.matched_keywords === undefined ||
+      (Array.isArray(source.matched_keywords) &&
+        source.matched_keywords.every((term) => typeof term === "string")))
   );
 }
 
@@ -89,6 +97,15 @@ export async function readQuestionStream(
           handlers.delta(body.data.text);
         } else if (event === "done") {
           const outcome = body.data?.outcome;
+          const terms = body.data?.keywords;
+          if (terms !== undefined) {
+            if (
+              !Array.isArray(terms) ||
+              !terms.every((term: unknown) => typeof term === "string")
+            )
+              throw new Error("invalid retrieval keywords");
+            handlers.keywords?.(terms);
+          }
           if (outcome === "no_match" && !hasSources) return outcome;
           if (outcome === "answered" && hasText) return outcome;
           throw new Error("invalid answer outcome");

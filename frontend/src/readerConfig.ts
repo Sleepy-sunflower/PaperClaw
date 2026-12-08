@@ -5,6 +5,7 @@ export type ScopeMode = "library" | "selected";
 export type AgentDraft = {
   name: string;
   role_prompt: string;
+  question_templates?: string[];
   scope_mode: ScopeMode;
   skill_ids: string[];
   paper_ids: string[];

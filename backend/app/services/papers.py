@@ -148,16 +148,21 @@ def _process(database_url: str, task: dict[str, object]) -> None:
     base_url, api_key, model = settings
     try:
         chunks = []
-        for page, content in pieces:
+        for page, offset, content in pieces:
             if not task_exists(database_url, task_id):
                 return
             chunks.append(
-                (page, content, send_embedding(base_url, api_key, model, content))
+                (
+                    page,
+                    offset,
+                    content,
+                    send_embedding(base_url, api_key, model, content),
+                )
             )
     except Exception:
         mark_task_failed(database_url, task_id)
         return
-    if any(len(vector) != EMBEDDING_DIMENSION for _, _, vector in chunks):
+    if any(len(vector) != EMBEDDING_DIMENSION for _, _, _, vector in chunks):
         mark_task_failed(database_url, task_id)
         return
     append_task_log(database_url, task_id, "嵌入")
@@ -181,16 +186,16 @@ def _extract_pages(reader: PdfReader) -> list[tuple[int, str]]:
     return pages
 
 
-def _chunk_pages(pages: list[tuple[int, str]]) -> list[tuple[int, str]]:
+def _chunk_pages(pages: list[tuple[int, str]]) -> list[tuple[int, int, str]]:
     """在每一页内以 400 个字符为窗口、80 个字符重叠切块。"""
-    pieces: list[tuple[int, str]] = []
+    pieces: list[tuple[int, int, str]] = []
     for number, text in pages:
         if len(text) <= _WINDOW:
-            pieces.append((number, text))
+            pieces.append((number, 0, text))
             continue
         start = 0
         while True:
-            pieces.append((number, text[start : start + _WINDOW]))
+            pieces.append((number, start, text[start : start + _WINDOW]))
             if start + _WINDOW >= len(text):
                 break
             start += _STEP

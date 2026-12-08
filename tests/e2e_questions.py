@@ -14,7 +14,6 @@ import httpx
 
 from tests.e2e_real_upload import (
     ENV_FILE,
-    PORTS_FILE,
     ROOT,
     TMP,
     make_pdf,
@@ -22,7 +21,6 @@ from tests.e2e_real_upload import (
 )
 from tests.stub_qa_gateway import FIRST, KEY, MODEL, SECOND
 
-BASE = "http://127.0.0.1:18000"
 PASSWORD = "qa-test-password"
 
 
@@ -93,7 +91,7 @@ def isolated_stack() -> Iterator[tuple[httpx.Client, Path]]:
         "-f",
         str(ROOT / "docker-compose.yml"),
         "-f",
-        str(PORTS_FILE),
+        str(ROOT / "tests/gate-ports.yml"),
         "-f",
         str(override),
     ]
@@ -103,8 +101,10 @@ def isolated_stack() -> Iterator[tuple[httpx.Client, Path]]:
             cwd=ROOT,
             check=True,
         )
-        assert wait_http_ok(BASE + "/health", attempts=35), "测试 API 未就绪"
-        with httpx.Client(base_url=BASE, timeout=15) as client:
+        address = subprocess.check_output([*compose, "port", "api", "8000"], cwd=ROOT, text=True).strip()
+        base = "http://" + address
+        assert wait_http_ok(base + "/health", attempts=35), "测试 API 未就绪"
+        with httpx.Client(base_url=base, timeout=15) as client:
             yield client, scratch
     finally:
         subprocess.run([*compose, "down", "-v"], cwd=ROOT, check=True)
@@ -192,7 +192,7 @@ def run_api_checks(client: httpx.Client, scratch: Path) -> None:
         second["id"],
     }
     assert all(source["page"] == 2 for source in all_events[0][1]["data"])
-    assert all_events[-1][1]["data"] == {"outcome": "answered"}
+    assert all_events[-1][1]["data"] == {"outcome": "answered", "keywords": ["gravity"]}
     notes.append("全库检索仅包含账号本人的两篇 PDF，出处均为第 2 页。")
 
     body = {"question": "gravity progressive", "paper_id": first["id"]}
@@ -209,14 +209,14 @@ def run_api_checks(client: httpx.Client, scratch: Path) -> None:
         assert not release.exists()
         release.touch()
         assert next(reading)[1]["data"] == {"text": SECOND}
-        assert next(reading)[1]["data"] == {"outcome": "answered"}
+        assert next(reading)[1]["data"] == {"outcome": "answered", "keywords": ["gravity", "progressive"]}
         assert list(reading) == []
     notes.append("指定单篇后，首段在释放第二段的信号之前已通过 HTTP 到达。")
 
     log = scratch / "requests.jsonl"
     count = len(log.read_text(encoding="utf-8").splitlines())
     no_match = list(events(ask("irrelevant question")))
-    assert len(no_match) == 1 and no_match[0][1]["data"] == {"outcome": "no_match"}
+    assert len(no_match) == 1 and no_match[0][1]["data"] == {"outcome": "no_match", "keywords": ["irrelevant"]}
     embed_error = ask("embedding fault")
     assert (
         embed_error.status_code == 503 and embed_error.json()["code"] == "unavailable"

@@ -14,6 +14,7 @@ _VERSIONS = (
     "004_reader_guidance",
     "005_reader_configurations",
     "006_chunks_user_index",
+    "007_reader_evidence",
 )
 
 

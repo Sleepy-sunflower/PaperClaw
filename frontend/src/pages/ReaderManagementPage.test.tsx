@@ -153,6 +153,21 @@ test("Scenario: User creates and edits a personal reading configuration; Scenari
   fireEvent.change(within(form).getByRole("textbox", { name: "角色提示词" }), {
     target: { value: "审阅研究方法" },
   });
+  const addTemplate = within(form).getByRole("button", {
+    name: "添加问题模板",
+  });
+  for (let index = 1; index <= 5; index++) await user.click(addTemplate);
+  expect((addTemplate as HTMLButtonElement).disabled).toBe(true);
+  const templateField = (index: number) =>
+    within(form).getByRole("textbox", {
+      name: `问题模板 ${index}`,
+    }) as HTMLTextAreaElement;
+  fireEvent.change(templateField(1), { target: { value: "  <b>方法</b>  " } });
+  fireEvent.change(templateField(4), { target: { value: "实验" } });
+  await user.click(
+    within(form).getByRole("button", { name: "移除问题模板 2" }),
+  );
+  expect(templateField(3).value).toBe("实验");
   await user.click(within(form).getByRole("checkbox", { name: "阅读引导" }));
   await user.click(within(form).getByRole("checkbox", { name: "方法" }));
   await user.click(within(form).getByRole("button", { name: "上移 方法" }));
@@ -161,6 +176,7 @@ test("Scenario: User creates and edits a personal reading configuration; Scenari
   await user.click(within(form).getByRole("checkbox", { name: "Second.pdf" }));
   await user.click(within(form).getByRole("button", { name: "保存 Agent" }));
   expect(await within(form).findByRole("alert")).toBeTruthy();
+  expect(templateField(1).value).toBe("  <b>方法</b>  ");
   expect(
     (within(form).getByRole("textbox", { name: "名称" }) as HTMLInputElement)
       .value,
@@ -175,6 +191,7 @@ test("Scenario: User creates and edits a personal reading configuration; Scenari
       body: JSON.stringify({
         name: "专题",
         role_prompt: "审阅研究方法",
+        question_templates: ["<b>方法</b>", "实验"],
         skill_ids: ["s2", "s1"],
         scope_mode: "selected",
         paper_ids: ["p1", "p2"],
@@ -183,6 +200,9 @@ test("Scenario: User creates and edits a personal reading configuration; Scenari
   );
   await user.click(screen.getByRole("button", { name: "编辑 Agent 专题" }));
   form = screen.getByRole("form", { name: "编辑 Agent" });
+  expect(templateField(1).value).toBe("<b>方法</b>");
+  expect(templateField(2).value).toBe("实验");
+  expect(form.querySelector("b")).toBeNull();
   await user.click(within(form).getByRole("radio", { name: "整个文献库" }));
   await user.click(within(form).getByRole("button", { name: "保存 Agent" }));
   expect(requests).toHaveBeenLastCalledWith(

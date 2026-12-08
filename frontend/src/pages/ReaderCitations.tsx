@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { Feedback } from "../components/Presentation";
 import { fetchOriginalPdf } from "../originalPdf";
 import type { QuestionSource } from "../questionStream";
@@ -10,21 +10,93 @@ type Preview = {
   trigger: HTMLButtonElement;
 };
 
-export function ReaderCitations({
-  sources,
-  answer,
-  token,
-  onSessionEnded,
-  previewSelected,
-  onPreviewSelected,
-}: {
+type PassageListProps = {
   sources: QuestionSource[];
   answer: string;
   token: string;
   onSessionEnded: () => void;
   previewSelected: boolean;
   onPreviewSelected: () => void;
-}): JSX.Element {
+};
+
+type Detail = "papers" | "passages" | "keywords";
+
+export function ReaderCitations({
+  keywords,
+  ...passageProps
+}: PassageListProps & { keywords?: string[] }): JSX.Element {
+  const [active, setActive] = useState<Detail | null>(null);
+  const detailId = useId();
+  const { sources } = passageProps;
+  const papers = new Map(
+    sources.map((source) => [source.paper_id, source.filename]),
+  );
+  const controls: { detail: Detail; label: string }[] = [
+    { detail: "papers", label: papers.size + " 篇文献" },
+    { detail: "passages", label: sources.length + " 个片段" },
+    { detail: "keywords", label: (keywords?.length ?? 0) + " 个关键词" },
+  ];
+
+  return (
+    <section className="reader-citations" aria-label="回答出处">
+      <h4>参考资料</h4>
+      {keywords === undefined ? (
+        <PassageList {...passageProps} />
+      ) : (
+        <>
+          <p className="reader-reference-summary">
+            参考了：
+            {controls.map(({ detail, label }, index) => (
+              <Fragment key={detail}>
+                {index > 0 && " · "}
+                <button
+                  type="button"
+                  aria-controls={detailId}
+                  aria-expanded={active === detail}
+                  onClick={() => setActive(active === detail ? null : detail)}
+                >
+                  {label}
+                </button>
+              </Fragment>
+            ))}
+          </p>
+          <div
+            id={detailId}
+            className="reader-reference-details"
+            hidden={!active}
+          >
+            {active === "papers" &&
+              (papers.size ? (
+                <ul aria-label="文献列表">
+                  {Array.from(papers, ([id, filename]) => (
+                    <li key={id}>{filename}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>无参考文献</p>
+              ))}
+            {active === "passages" && <PassageList {...passageProps} />}
+            {active === "keywords" && (
+              <p>
+                检索词：
+                {keywords.length ? keywords.join(" · ") : "未使用关键词"}
+              </p>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function PassageList({
+  sources,
+  answer,
+  token,
+  onSessionEnded,
+  previewSelected,
+  onPreviewSelected,
+}: PassageListProps): JSX.Element {
   const pending = useRef<{ index: number; controller: AbortController } | null>(
     null,
   );
@@ -38,7 +110,9 @@ export function ReaderCitations({
     null,
   );
   const cited = new Set(
-    Array.from(answer.matchAll(/\[(\d+)\]/g), (match) => Number(match[1])),
+    Array.from(answer.matchAll(/\[([\d]+(?:\s*[,，]\s*\d+)*)\]/g)).flatMap(
+      (match) => match[1].split(/[,，]/).map(Number),
+    ),
   );
 
   useEffect(
@@ -145,57 +219,65 @@ export function ReaderCitations({
 
   return (
     <>
-      <section className="reader-citations" aria-label="回答出处">
-        <h4>参考资料</h4>
-        <ol aria-label="本地片段">
-          {sources.map((source) => {
-            const index = source.source_index;
-            const open = expanded.includes(index);
-            const sectionId = key + "-" + index;
-            return (
-              <li key={index}>
-                <button
-                  type="button"
-                  className="reader-citation-toggle"
-                  aria-expanded={open}
-                  aria-controls={sectionId}
-                  onClick={() => toggle(index)}
-                >
-                  <span>
-                    [{index}] {source.filename} · 第 {source.page} 页
+      {!sources.length && <p>无参考片段</p>}
+      <ol aria-label="本地片段">
+        {sources.map((source) => {
+          const index = source.source_index;
+          const open = expanded.includes(index);
+          const sectionId = key + "-" + index;
+          return (
+            <li key={index}>
+              <button
+                type="button"
+                className="reader-citation-toggle"
+                aria-expanded={open}
+                aria-controls={sectionId}
+                onClick={() => toggle(index)}
+              >
+                <span>
+                  [{index}] {source.filename} · 第 {source.page} 页
+                </span>
+                {cited.has(index) && (
+                  <span className="reader-cited">已引用</span>
+                )}
+                {source.cosine_similarity !== undefined && (
+                  <span className="reader-hit-method">
+                    余弦相似度 {source.cosine_similarity.toFixed(2)}
                   </span>
-                  {cited.has(index) && (
-                    <span className="reader-cited">已引用</span>
-                  )}
-                </button>
-                <div
-                  id={sectionId}
-                  hidden={!open}
-                  className="reader-citation-excerpt"
-                >
-                  {open && (
-                    <>
-                      <blockquote>{source.excerpt}</blockquote>
-                      <button
-                        type="button"
-                        onClick={(event) =>
-                          void openSource(source, event.currentTarget)
-                        }
-                      >
-                        查看 PDF 第 {source.page} 页
-                      </button>
-                      {loading === index && <Feedback>正在打开原文。</Feedback>}
-                      {error?.index === index && (
-                        <Feedback error>{error.message}</Feedback>
-                      )}
-                    </>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
+                )}
+                {!!source.matched_keywords?.length && (
+                  <span className="reader-hit-method">
+                    关键词 {source.matched_keywords.join(" · ")}
+                  </span>
+                )}
+              </button>
+              <div
+                id={sectionId}
+                hidden={!open}
+                className="reader-citation-excerpt"
+              >
+                {open && (
+                  <>
+                    <blockquote>{source.excerpt}</blockquote>
+                    <button
+                      type="button"
+                      onClick={(event) =>
+                        void openSource(source, event.currentTarget)
+                      }
+                    >
+                      查看 PDF 第 {source.page} 页
+                    </button>
+                    {loading === index && <Feedback>正在打开原文。</Feedback>}
+                    {error?.index === index && (
+                      <Feedback error>{error.message}</Feedback>
+                    )}
+                  </>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
       {preview && (
         <section className="panel preview-panel" aria-label="PDF 预览">
           <div className="preview-heading">

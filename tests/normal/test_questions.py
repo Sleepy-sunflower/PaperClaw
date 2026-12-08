@@ -58,7 +58,10 @@ def test_identical_uploads_keep_each_readers_search_and_question_sources_private
         stream = ask(retrieval_client, token, sentence, paper_id=expected["paper_id"])
         events = answer_events(stream)
         assert events[0][0] == "sources"
-        assert events[0][1]["data"] == [{"source_index": 1, **expected}]
+        assert events[0][1]["data"] == [{
+            "source_index": 1, **expected, "cosine_similarity": 1.0,
+            "matched_keywords": ["Shared", "passage", "lunar", "samples"],
+        }]
         assert events[-1][0] == "done"
     assert len(chat_gateway.requests) == 2
 
@@ -140,6 +143,7 @@ def test_whole_library_retrieves_only_the_current_users_ready_passages(
             first,
             first,
             first,
+            first,
         ]
         assert [source["excerpt"] for source in sources] == [
             "Best",
@@ -147,6 +151,7 @@ def test_whole_library_retrieves_only_the_current_users_ready_passages(
             "Own 2",
             "Own 3",
             "Own 4",
+            "Own 5",
         ]
     assert len(chat_gateway.requests) == 2
     for request in chat_gateway.requests:
@@ -171,7 +176,7 @@ def test_no_relevant_passage_skips_the_chat_model(
             )
         ((name, body),) = answer_events(ask(retrieval_client, token, "Question"))
         assert name == "done"
-        assert body["data"] == {"outcome": "no_match"}
+        assert body["data"] == {"outcome": "no_match", "keywords": []}
         assert body["message"] == "资料里没有相关内容"
     assert not chat_gateway.requests
 
@@ -249,7 +254,7 @@ def test_sources_arrive_before_incrementally_delivered_answer_text(
     (source,) = events[0][1]["data"]
     assert source["source_index"] == 1
     assert source["excerpt"] == "Source"
-    assert events[-1][1]["data"] == {"outcome": "answered"}
+    assert events[-1][1]["data"] == {"outcome": "answered", "keywords": []}
     assert chat_gateway.closed == 1
 
 

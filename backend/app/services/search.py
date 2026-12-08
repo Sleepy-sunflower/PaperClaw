@@ -37,6 +37,7 @@ def search_vector(
     query: str,
     *,
     paper_ids: list[str] | None = None,
+    limit: int = 5,
 ) -> list[PassageHit]:
     """用相同的嵌入配置搜索全部或指定的已授权文献。"""
     settings = load_embedding_settings()
@@ -60,4 +61,4 @@ def search_vector(
     magnitude = max(map(abs, vector))
     if magnitude > 1e16 or 0 < magnitude < 1e-16:
         vector = [value / magnitude for value in vector]
-    return search_vector_passages(database_url, user_id, vector, paper_ids=paper_ids)
+    return search_vector_passages(database_url, user_id, vector, paper_ids=paper_ids, limit=limit)

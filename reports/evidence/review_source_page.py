@@ -7,7 +7,7 @@ from io import BytesIO
 
 from pypdf import PdfReader
 
-from tests.e2e_questions import BASE, isolated_stack, register
+from tests.e2e_questions import isolated_stack, register
 from tests.e2e_reader_workspace import Browser, wait_for
 from tests.e2e_real_upload import make_pdf
 
@@ -77,5 +77,5 @@ def review(client, browser, scratch, headers):
 if __name__ == "__main__":
     with isolated_stack() as (client, scratch):
         headers = register(client, "source-review")
-        with closing(Browser(client, BASE + "/library", scratch)) as browser:
+        with closing(Browser(client, str(client.base_url.join("/library")), scratch)) as browser:
             review(client, browser, scratch, headers)

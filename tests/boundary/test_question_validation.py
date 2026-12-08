@@ -19,7 +19,8 @@ def test_question_input_has_explicit_boundaries(
     )
     for question in (" 字 ", "字" * 1000):
         assert answer_events(ask(retrieval_client, token, question))[-1][1]["data"] == {
-            "outcome": "answered"
+            "outcome": "answered",
+            "keywords": [],
         }
     for invalid in (
         {},

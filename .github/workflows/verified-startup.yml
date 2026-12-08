@@ -1,0 +1,29 @@
+name: Verified startup
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/*verified-startup*']
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Cold checkout
+        run: |
+          test ! -e .env && test ! -e tmp/startup
+          bash ./paperclaw.sh
+          curl -fsS -o /dev/null http://localhost:8000/
+          curl -fsS http://localhost:8000/health
+      - name: Preserve an account and its original PDF across a second run
+        run: |
+          python=(tmp/startup/linux-*/venv-*/bin/python)
+          "${python[0]}" -m tests.verified_start_persistence seed http://localhost:8000
+          bash ./paperclaw.sh
+          "${python[0]}" -m tests.verified_start_persistence check http://localhost:8000

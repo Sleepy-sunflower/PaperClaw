@@ -1,0 +1,2 @@
+paperclaw.sh text eol=lf
+paperclaw.cmd text eol=crlf

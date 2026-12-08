@@ -1,0 +1,7 @@
+{
+  "name": "paperclaw-verification-tools",
+  "private": true,
+  "dependencies": {
+    "@fission-ai/openspec": "1.13.0"
+  }
+}

@@ -41,6 +41,7 @@ class PassageHit(TypedDict):
     page: int
     excerpt: str
     cosine_similarity: NotRequired[float]
+    matched_keywords: NotRequired[list[str]]
 
 
 class UploadedFileView(TypedDict):
@@ -168,7 +169,7 @@ def store_paper(
     user_id: str,
     filename: str,
     content_sha256: str,
-    chunks: list[tuple[int, str, list[float]]],
+    chunks: list[tuple[int, int | None, str, list[float]]],
 ) -> str | None:
     """在一个事务里写入文献和片段，并把任务改为「已可检索」。
 
@@ -198,13 +199,13 @@ def store_paper(
                 (user_id, filename, content_sha256),
             ).fetchone()
             paper_id = str(row[0])
-            for page, content, embedding in chunks:
+            for page, offset, content, embedding in chunks:
                 connection.execute(
                     """
-                    INSERT INTO chunks (paper_id, user_id, page, content, embedding)
-                    VALUES (%s, %s, %s, %s, %s::vector)
+                    INSERT INTO chunks (paper_id, user_id, page, page_offset, content, embedding)
+                    VALUES (%s, %s, %s, %s, %s, %s::vector)
                     """,
-                    (paper_id, user_id, page, content, _vector_literal(embedding)),
+                    (paper_id, user_id, page, offset, content, _vector_literal(embedding)),
                 )
         connection.execute(
             """
@@ -428,9 +429,12 @@ def search_vector_passages(
     embedding: list[float],
     *,
     paper_ids: list[str] | None = None,
+    limit: int = _SEARCH_LIMIT,
 ) -> list[PassageHit]:
     """在用户已入库的片段内按余弦距离检索。"""
-    return _read_passage_hits(database_url, *vector_passage_query(user_id, embedding, paper_ids))
+    query, params = vector_passage_query(user_id, embedding, paper_ids)
+    params["limit"] = limit
+    return _read_passage_hits(database_url, query, params)
 
 
 def vector_passage_query(

@@ -13,7 +13,7 @@ from pathlib import Path
 import httpx
 import websocket
 
-from tests.e2e_questions import BASE, isolated_stack, register, upload_ready
+from tests.e2e_questions import isolated_stack, register, upload_ready
 from tests.stub_qa_gateway import FIRST, SECOND
 
 
@@ -176,7 +176,7 @@ def review(client, scratch):
         .json()["data"][0]["id"]
     )
 
-    def make_agent(name, papers=None):
+    def make_agent(name, papers=None, templates=()):
         return (
             client.post(
                 "/api/v1/agents",
@@ -187,6 +187,7 @@ def review(client, scratch):
                     "scope_mode": "selected" if papers else "library",
                     "paper_ids": papers or [],
                     "skill_ids": [skill],
+                    "question_templates": list(templates),
                 },
             )
             .raise_for_status()
@@ -194,9 +195,31 @@ def review(client, scratch):
         )
 
     agent = make_agent("专题阅读")
-    calibration = make_agent("仪器校准", [second["id"]])
+    calibration = make_agent(
+        "仪器校准",
+        [second["id"]],
+        [
+            "请总结研究方法和数据",
+            "比较实验结果",
+            "论文的主要结论是什么？",
+            "研究还有哪些局限？",
+            "请解释作者如何设置实验和评估指标，并结合论文讨论这些实验结果在不同条件下的适用范围。",
+        ],
+    )
+    medium = [
+        "请说明论文中" + subject + "的设计思路、验证方法与实际用途。"
+        for subject in ("实验", "算法", "指标")
+    ]
+    medium_agent = make_agent("三个问题", templates=medium)
+    long_agent = make_agent(
+        "三个长问题",
+        templates=[
+            term + "请引用论文中的证据，并解释作者如何将这个设计应用到实验中。"
+            for term in medium
+        ],
+    )
     profile = scratch / "edge-profile"
-    browser = Browser(client, BASE + "/reader/manage", scratch)
+    browser = Browser(client, str(client.base_url.join("/reader/manage")), scratch)
 
     def wait(expression, label):
         return wait_for(lambda: browser.run(expression), label, timeout=12)
@@ -227,16 +250,20 @@ def review(client, scratch):
             field.dispatchEvent(new Event('change', {{bubbles:true}}));
         }})()""")
 
-    def enter():
-        browser.run("document.querySelector('.reader-composer textarea').focus()")
+    def press(key):
         for event in ("keyDown", "keyUp"):
             browser.send(
                 "Input.dispatchKeyEvent",
                 type=event,
-                key="Enter",
-                code="Enter",
-                windowsVirtualKeyCode=13,
+                key=key,
+                code=key,
+                windowsVirtualKeyCode={"Enter": 13, "Tab": 9}[key],
+                text="\r" if event == "keyDown" and key == "Enter" else "",
             )
+
+    def enter():
+        browser.run("document.querySelector('.reader-composer textarea').focus()")
+        press("Enter")
 
     def visible(text):
         return f"document.body.innerText.includes({json.dumps(text)})"
@@ -257,6 +284,108 @@ def review(client, scratch):
                 top: log.scrollTop, max: log.scrollHeight-log.clientHeight, outer: window.scrollY,
                 width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth};
         })()""")
+
+    def check_pending_references(status):
+        for width, height in ((320, 440), (320, 680), (1440, 900)):
+            browser.send(
+                "Emulation.setDeviceMetricsOverride",
+                width=width,
+                height=height,
+                deviceScaleFactor=1,
+                mobile=width == 320,
+            )
+            wait(visible(status), f"{width} × {height} {status}")
+            assert not browser.run("!!document.querySelector('.reader-citations')")
+
+    def template_rows():
+        return browser.run("""(() => {
+            const group = document.querySelector('.reader-templates');
+            const rows = [];
+            let top;
+            for (const button of group.querySelectorAll('button')) {
+                const y = button.getBoundingClientRect().top;
+                if (y !== top) rows.push(0);
+                rows[rows.length - 1]++;
+                top = y;
+            }
+            return rows;
+        })()""")
+
+    def check_templates():
+        check(
+            "Ordered template cards wrap above the composer without a template scrollbar",
+            browser.run("""(() => {
+                const form = document.querySelector('.reader-composer');
+                const group = document.querySelector('.reader-templates');
+                const cards = [...group.querySelectorAll('button')];
+                const box = group.getBoundingClientRect();
+                return cards.length === 5 && !form.contains(group)
+                    && Boolean(group.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING)
+                    && group.scrollHeight === group.clientHeight && group.scrollWidth === group.clientWidth
+                    && cards.every(card => card.scrollWidth <= card.clientWidth
+                        && card.getBoundingClientRect().right <= box.right + 1
+                        && parseFloat(getComputedStyle(card).borderTopWidth) > 0);
+            })()"""),
+        )
+        group = "document.querySelector('.reader-templates')"
+        browser.run(f"{group}.firstElementChild.focus()")
+        for _ in range(4):
+            press("Tab")
+        assert browser.run(f"document.activeElement === {group}.lastElementChild")
+        expected = browser.run(f"{group}.lastElementChild.textContent")
+        press("Enter")
+        assert (
+            browser.run("document.querySelector('.reader-composer textarea').value")
+            == expected
+        )
+        fill(".reader-composer textarea", "")
+
+    def check_markdown(narrow=False):
+        result = browser.run("""(() => {
+            const reply = document.querySelector('.reader-turn:nth-child(2) .reader-answer');
+            const code = reply.querySelector('pre');
+            return {heading: reply.querySelector('h5')?.textContent, bold: reply.querySelector('strong')?.textContent,
+                scrollable: code.scrollWidth > code.clientWidth, localScroll: getComputedStyle(code).overflowX === 'auto',
+                indent: code.textContent.startsWith('  measurement'),
+                image: !!reply.querySelector('img'), alt: reply.textContent.includes('仪器示意'),
+                loaded: performance.getEntriesByType('resource').some(entry => entry.name.endsWith('/markdown-preview-image.png'))};
+        })()""")
+        check(
+            "Markdown heading, emphasis, code and image text",
+            result["heading"] == "实验方法"
+            and result["bold"] == "校准"
+            and result["indent"]
+            and result["alt"]
+            and not result["image"]
+            and not result["loaded"],
+        )
+        if narrow:
+            check(
+                "Long code scrolls within the answer",
+                result["scrollable"] and result["localScroll"],
+            )
+
+    def check_summary():
+        check(
+            "Reference counts use answer typography and three unboxed underlined controls",
+            browser.run(r"""(() => {
+                const reply = document.querySelector('.reader-turn:nth-child(2) .reader-reply');
+                const line = reply.querySelector('.reader-reference-summary');
+                const style = getComputedStyle(reply.querySelector('.reader-answer p'));
+                const buttons = [...line.querySelectorAll('button')];
+                const sameFont = element => ['fontFamily','fontSize','fontWeight','lineHeight','color']
+                    .every(key => getComputedStyle(element)[key] === style[key]);
+                const plain = element => {
+                    const css = getComputedStyle(element);
+                    return css.backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(css.borderTopWidth) === 0;
+                };
+                return line.previousElementSibling.textContent === '参考资料'
+                    && /^参考了：1 篇文献 · 1 个片段 · \d+ 个关键词$/.test(line.textContent)
+                    && sameFont(line) && plain(line) && plain(line.parentElement)
+                    && buttons.length === 3 && buttons.every(button => sameFont(button)
+                        && plain(button) && getComputedStyle(button).textDecorationLine === 'underline');
+            })()"""),
+        )
 
     try:
         browser.send(
@@ -334,7 +463,14 @@ def review(client, scratch):
 
         release = scratch / "gravity-browser-progressive.release"
         enter()
+        wait_for(
+            lambda: (scratch / "browser-sources.ready").exists(),
+            "upstream ready before first delta",
+        )
+        check_pending_references("正在检索并准备回答。")
+        (scratch / "browser-first-delta.release").touch()
         wait(visible(FIRST), "first delta before releasing second")
+        check_pending_references("正在回答。")
         assert not browser.run(visible(SECOND))
         click('.reader-tabs a[href="/reader/manage"]')
         release.touch()
@@ -362,6 +498,23 @@ def review(client, scratch):
             "document.querySelectorAll('.reader-answer').length === 2 && !document.querySelector('.reader-composer button[type=submit]').disabled",
             "second answered turn",
         )
+        for agent_id, rows in ((medium_agent, [2, 1]), (long_agent, [1, 1, 1])):
+            select(agent_id)
+            wait(
+                "document.querySelectorAll('.reader-templates button').length === 3",
+                "three template cards",
+            )
+            assert template_rows() == rows, (agent_id, template_rows())
+        select(calibration)
+        check_templates()
+        check_summary()
+        check_markdown()
+        summary = ".reader-turn:nth-child(2) .reader-reference-summary"
+        papers_button = summary + " button:nth-of-type(1)"
+        passages_button = summary + " button:nth-of-type(2)"
+        keywords_button = summary + " button:nth-of-type(3)"
+        click(".reader-turn:nth-child(1) .reader-reference-summary button")
+        click(papers_button)
         check(
             "Scenario: Consecutive turns keep their messages and sources separate",
             browser.run("""
@@ -374,7 +527,22 @@ def review(client, scratch):
             })()
         """),
         )
+        click(keywords_button)
+        details = ".reader-turn:nth-child(2) .reader-reference-details"
+        assert browser.run(
+            f"document.querySelector('{details}').innerText.startsWith('检索词：')"
+        )
+        assert not browser.run(f"!!document.querySelector('{details} ul')")
+        click(keywords_button)
+        assert browser.run(f"document.querySelector('{details}').hidden")
+        click(passages_button)
         citation = ".reader-turn:nth-child(2) .reader-citation-toggle"
+        assert browser.run(
+            f"document.querySelector('{citation}').textContent.includes('余弦相似度 1.00')"
+        )
+        assert browser.run(
+            f"document.querySelector('{citation}').textContent.includes('关键词 gravity')"
+        )
         click(citation)
         check(
             "Scenario: Citation opens and collapses its own excerpt",
@@ -456,10 +624,26 @@ def review(client, scratch):
                 deviceScaleFactor=1,
                 mobile=True,
             )
+            check_templates()
+            assert len(template_rows()) > 1
+            check_summary()
+            check_markdown(narrow=True)
+            template = ".reader-templates button"
+            click(template)
+            assert (
+                browser.run("document.querySelector('.reader-composer textarea').value")
+                == "请总结研究方法和数据"
+            )
+            fill(".reader-composer textarea", "")
             value = geometry()
+            (scratch / f"workspace-320x{height}.json").write_text(
+                json.dumps(value, indent=2), encoding="utf-8"
+            )
             check(
                 f"320px composer reachable at {height}px",
-                value["scrollWidth"] <= value["width"]
+                value["width"] == 320
+                and value["scrollWidth"] <= value["width"]
+                and value["message"][3] >= 48
                 and value["button"][1] + value["button"][3] <= value["height"],
             )
             assert (
@@ -475,6 +659,12 @@ def review(client, scratch):
             )
             if height == 680:
                 screenshot("workspace-chat-narrow.png")
+        fill(".reader-composer textarea", "gravity narrow")
+        enter()
+        wait(
+            "document.querySelectorAll('.reader-answer').length === 7 && !document.querySelector('.reader-composer button[type=submit]').disabled",
+            "edited draft sends from the narrow composer",
+        )
         browser.send(
             "Emulation.setDeviceMetricsOverride",
             width=320,

@@ -29,6 +29,7 @@ def test_reader_guidance_migration_round_trip(retrieval_client, test_database_ur
     assert initial and all(initial)
     migrate_up(test_database_url)
     try:
+        migrate_down(test_database_url, "007_reader_evidence")
         migrate_down(test_database_url, "005_reader_configurations")
         with psycopg.connect(test_database_url) as conn:
             assert conn.execute("SELECT count(*) FROM agents").fetchone() == (1,)

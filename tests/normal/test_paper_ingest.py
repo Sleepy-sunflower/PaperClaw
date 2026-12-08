@@ -88,11 +88,11 @@ def test_stored_chunks_belong_to_uploader(
     with psycopg.connect(test_database_url) as connection:
         rows = connection.execute(
             """
-            SELECT chunks.user_id = papers.user_id, page, content, vector_dims(embedding)
+            SELECT chunks.user_id = papers.user_id, page, content, vector_dims(embedding), page_offset
             FROM chunks
             JOIN papers ON papers.id = chunks.paper_id
             WHERE papers.user_id = (SELECT id FROM users WHERE username = 'reader-one')
-            ORDER BY chunks.ctid
+            ORDER BY page, page_offset
             """
         ).fetchall()
     assert rows, "至少要有一个片段"
@@ -101,8 +101,10 @@ def test_stored_chunks_belong_to_uploader(
     assert all(len(row[2]) <= 400 for row in rows), "片段正文不超过 400 个字符"
     assert all(row[3] == 2048 for row in rows), "每个向量长度为 2048"
     assert len(rows) >= 2, "长于一页 400 字符的正文要切出多个片段"
+    assert rows[0][4] == 0
     for previous, following in zip(rows, rows[1:]):
         if previous[1] == following[1]:
+            assert following[4] == previous[4] + 320
             assert previous[2][-80:] == following[2][:80], "同一页相邻片段重叠 80 个字符"
     assert embedding_calls, "嵌入按块提交"
 

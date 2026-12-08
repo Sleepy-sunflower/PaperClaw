@@ -115,12 +115,28 @@ def manage_agents(
         and reader.find_agent(database_url, user_id, agent_id) is None
     ):
         return None
+    if method == "POST" and isinstance(body, dict):
+        body = {"question_templates": [], **body}
     fields = _fields(
         body,
-        {"name", "role_prompt", "scope_mode", "skill_ids", "paper_ids"},
+        {
+            "name",
+            "role_prompt",
+            "scope_mode",
+            "skill_ids",
+            "paper_ids",
+            "question_templates",
+        },
         method == "POST",
     )
     changes: reader.AgentChanges = {}
+    if "question_templates" in fields:
+        templates = fields["question_templates"]
+        if not isinstance(templates, list) or len(templates) > 5:
+            raise InvalidConfiguration("问题模板最多五个。")
+        changes["question_templates"] = [
+            _text(item, "问题模板", 1000) for item in templates
+        ]
     if "name" in fields:
         changes["name"] = _text(fields["name"], "名称", 64)
     if "role_prompt" in fields:
