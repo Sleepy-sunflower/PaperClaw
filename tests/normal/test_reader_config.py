@@ -174,7 +174,7 @@ def test_deletion_respects_skill_and_paper_dependencies(
         == 200
     )
     result = answer_events(ask(client, token, "Any evidence", agent_id=agent["id"]))
-    assert result[0][1]["data"] == {"outcome": "no_match"} and len(result) == 1
+    assert result[0][1]["data"] == {"outcome": "no_match", "keywords": []} and len(result) == 1
     assert not chat_gateway.requests
     assert client.delete(path, headers=authorization(token)).status_code == 200
     assert (

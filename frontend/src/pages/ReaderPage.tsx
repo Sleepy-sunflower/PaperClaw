@@ -21,6 +21,7 @@ import {
   type QuestionSource,
 } from "../questionStream";
 import { ReaderCitations } from "./ReaderCitations";
+import { ReaderAnswer } from "./ReaderAnswer";
 
 type Library =
   | { phase: "loading" | "failed" }
@@ -32,6 +33,7 @@ type Turn = {
   phase: "waiting" | "streaming" | "answered" | "no_match" | "failed";
   text: string;
   sources: QuestionSource[];
+  keywords?: string[];
   error?: string;
 };
 
@@ -57,6 +59,7 @@ export function ReaderPage({
   const messages = useRef<HTMLDivElement>(null);
   const followsLatest = useRef(true);
   const composing = useRef(false);
+  const questionField = useRef<HTMLTextAreaElement>(null);
   const busy = turns.some(
     ({ phase }) => phase === "waiting" || phase === "streaming",
   );
@@ -131,6 +134,8 @@ export function ReaderPage({
     agentName: string,
   ): Promise<void> {
     if (!token || active.current) return;
+    const body = messages.current?.parentElement;
+    if (body) body.scrollTop = 0;
     const controller = new AbortController();
     active.current = controller;
     const waiting: Turn = {
@@ -188,7 +193,11 @@ export function ReaderPage({
       ) {
         throw new Error("incorrect answer content type");
       }
+      let keywords: string[] | undefined;
       const outcome = await readQuestionStream(response, {
+        keywords: (terms) => {
+          keywords = terms;
+        },
         sources: (sources) => update((turn) => ({ ...turn, sources })),
         delta: (text) =>
           update((turn) => ({
@@ -197,7 +206,7 @@ export function ReaderPage({
             text: turn.text + text,
           })),
       });
-      update((turn) => ({ ...turn, phase: outcome }));
+      update((turn) => ({ ...turn, phase: outcome, keywords }));
     } catch {
       update((turn) => ({ ...turn, phase: "failed", error: failure }));
     } finally {
@@ -233,95 +242,125 @@ export function ReaderPage({
 
   return (
     <div className="reader-chat">
-      <div
-        ref={messages}
-        className="reader-messages"
-        role="region"
-        aria-label="问答消息"
-        tabIndex={0}
-        onScroll={(event) => {
-          const log = event.currentTarget;
-          followsLatest.current =
-            log.scrollHeight - log.scrollTop - log.clientHeight <= 48;
-        }}
-      >
-        {!turns.length && hasScope && (
-          <div className="reader-chat-intro">
-            <h3>想了解文献中的什么？</h3>
-            <p>选择 Agent 后，就可以针对它绑定的资料提问。</p>
+      <div className="reader-conversation-body">
+        <div
+          ref={messages}
+          className="reader-messages"
+          role="region"
+          aria-label="问答消息"
+          tabIndex={0}
+          onScroll={(event) => {
+            const log = event.currentTarget;
+            followsLatest.current =
+              log.scrollHeight - log.scrollTop - log.clientHeight <= 48;
+          }}
+        >
+          {!turns.length && hasScope && (
+            <div className="reader-chat-intro">
+              <h3>想了解文献中的什么？</h3>
+              <p>选择 Agent 后，就可以针对它绑定的资料提问。</p>
+            </div>
+          )}
+          {library.phase === "loaded" && (!agent || !library.papers.length) && (
+            <section className="reader-empty" aria-label="阅读助手状态">
+              {agent ? (
+                <>
+                  <h3>暂无已入库文献</h3>
+                  <p>请先上传文献，等待入库完成后再提问。</p>
+                  <Link to="/library">返回文献库</Link>
+                </>
+              ) : (
+                <>
+                  <h3>暂无 Agent</h3>
+                  <p>请先创建 Agent 并绑定 Skill。</p>
+                  <Link to="/reader/manage">新建 Agent</Link>
+                </>
+              )}
+            </section>
+          )}
+          <ol className="reader-turns">
+            {turns.map((turn) => (
+              <li key={turn.id} className="reader-turn">
+                <p className="reader-question" aria-label="你的问题">
+                  {turn.input.question}
+                </p>
+                <section className="reader-reply" aria-label="回答">
+                  <h3>{turn.agentName}</h3>
+                  {turn.phase === "waiting" && (
+                    <Feedback>正在检索并准备回答。</Feedback>
+                  )}
+                  {turn.phase === "streaming" && (
+                    <p className="reader-answer-status" role="status">
+                      正在回答。
+                    </p>
+                  )}
+                  {turn.text && <ReaderAnswer text={turn.text} />}
+                  {turn.phase === "answered" && (
+                    <span className="reader-sr-only" role="status">
+                      回答完成。
+                    </span>
+                  )}
+                  {turn.phase === "no_match" && (
+                    <Feedback>资料里没有相关内容</Feedback>
+                  )}
+                  {turn.phase === "failed" && (
+                    <Feedback error>
+                      {turn.text && <p>已显示的回答未完成。</p>}
+                      {turn.error}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void ask(turn.id, turn.input, turn.agentName)
+                        }
+                      >
+                        重试提问
+                      </button>
+                    </Feedback>
+                  )}
+                  {visible &&
+                    turn.phase !== "waiting" &&
+                    turn.phase !== "streaming" &&
+                    (turn.sources.length > 0 ||
+                      turn.keywords !== undefined) && (
+                      <ReaderCitations
+                        sources={turn.sources}
+                        keywords={turn.keywords}
+                        answer={turn.text}
+                        token={token}
+                        onSessionEnded={endSession}
+                        previewSelected={pdfTurn === turn.id}
+                        onPreviewSelected={() => setPdfTurn(turn.id)}
+                      />
+                    )}
+                </section>
+              </li>
+            ))}
+          </ol>
+        </div>
+        {showComposer && !!agent?.question_templates?.length && (
+          <div className="reader-templates" role="group" aria-label="问题模板">
+            {agent.question_templates.map((template, index) => (
+              <button
+                type="button"
+                key={index}
+                title={template}
+                onClick={() => {
+                  const next = question ? question + "\n" + template : template;
+                  if (Array.from(next).length > MAX_QUESTION_LENGTH) {
+                    setValidation("加入模板后问题超过 1000 字，请先缩短草稿。");
+                  } else {
+                    setQuestion(next);
+                    setValidation("");
+                  }
+                  questionField.current?.focus();
+                }}
+              >
+                {template}
+              </button>
+            ))}
           </div>
         )}
-        {library.phase === "loaded" && (!agent || !library.papers.length) && (
-          <section className="reader-empty" aria-label="阅读助手状态">
-            {agent ? (
-              <>
-                <h3>暂无已入库文献</h3>
-                <p>请先上传文献，等待入库完成后再提问。</p>
-                <Link to="/library">返回文献库</Link>
-              </>
-            ) : (
-              <>
-                <h3>暂无 Agent</h3>
-                <p>请先创建 Agent 并绑定 Skill。</p>
-                <Link to="/reader/manage">新建 Agent</Link>
-              </>
-            )}
-          </section>
-        )}
-        <ol className="reader-turns">
-          {turns.map((turn) => (
-            <li key={turn.id} className="reader-turn">
-              <p className="reader-question" aria-label="你的问题">
-                {turn.input.question}
-              </p>
-              <section className="reader-reply" aria-label="回答">
-                <h3>{turn.agentName}</h3>
-                {turn.phase === "waiting" && (
-                  <Feedback>正在检索并准备回答。</Feedback>
-                )}
-                {turn.phase === "streaming" && (
-                  <p className="reader-answer-status" role="status">
-                    正在回答。
-                  </p>
-                )}
-                {turn.text && <p className="reader-answer">{turn.text}</p>}
-                {turn.phase === "answered" && (
-                  <span className="reader-sr-only" role="status">
-                    回答完成。
-                  </span>
-                )}
-                {turn.phase === "no_match" && (
-                  <Feedback>资料里没有相关内容</Feedback>
-                )}
-                {turn.phase === "failed" && (
-                  <Feedback error>
-                    {turn.text && <p>已显示的回答未完成。</p>}
-                    {turn.error}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void ask(turn.id, turn.input, turn.agentName)
-                      }
-                    >
-                      重试提问
-                    </button>
-                  </Feedback>
-                )}
-                {visible && turn.sources.length > 0 && (
-                  <ReaderCitations
-                    sources={turn.sources}
-                    answer={turn.text}
-                    token={token}
-                    onSessionEnded={endSession}
-                    previewSelected={pdfTurn === turn.id}
-                    onPreviewSelected={() => setPdfTurn(turn.id)}
-                  />
-                )}
-              </section>
-            </li>
-          ))}
-        </ol>
       </div>
       <div className="reader-composer-area">
         {library.phase === "loading" && (
@@ -352,6 +391,7 @@ export function ReaderPage({
             onSubmit={submit}
           >
             <textarea
+              ref={questionField}
               aria-label="问题"
               placeholder="向文献提问…"
               rows={2}

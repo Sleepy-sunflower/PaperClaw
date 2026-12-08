@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 from contextlib import aclosing
 from uuid import UUID
 
+import psycopg
 from fastapi import APIRouter, Request
 from fastapi.responses import Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
@@ -14,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from app.api.auth import current_user_id
 from app.api.responses import business_response, json_error
 from app.services.questions import (
+    NoEvidence,
     PreparedAnswer,
     QuestionScopeMissing,
     QuestionUnavailable,
@@ -58,6 +60,10 @@ async def _question(request: Request) -> Response:
             paper_id,
             agent_id,
         )
+    except psycopg.Error:
+        return json_error(
+            "unavailable", "文献检索暂时不可用，请重试。", request_id, 503
+        )
     except QuestionScopeMissing:
         return json_error("not_found", "not found", request_id, 404)
     except (EmbeddingUnavailable, QuestionUnavailable) as error:
@@ -97,7 +103,7 @@ def _parse_question(body: object) -> tuple[str, str | None, str | None] | None:
 
 
 async def _encode_events(
-    answer: PreparedAnswer | None, request_id: str
+    answer: PreparedAnswer | NoEvidence, request_id: str
 ) -> AsyncIterator[str]:
     """将业务事件编码为 SSE，保持取消时关闭内层生成器。"""
     async with aclosing(answer_events(answer)) as events:

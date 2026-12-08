@@ -41,6 +41,7 @@ class PassageHit(TypedDict):
     page: int
     excerpt: str
     cosine_similarity: NotRequired[float]
+    matched_keywords: NotRequired[list[str]]
 
 
 class UploadedFileView(TypedDict):
@@ -168,7 +169,7 @@ def store_paper(
     user_id: str,
     filename: str,
     content_sha256: str,
-    chunks: list[tuple[int, str, list[float]]],
+    chunks: list[tuple[int, int | None, str, list[float]]],
 ) -> str | None:
     """在一个事务里写入文献和片段，并把任务改为「已可检索」。
 
@@ -198,13 +199,13 @@ def store_paper(
                 (user_id, filename, content_sha256),
             ).fetchone()
             paper_id = str(row[0])
-            for page, content, embedding in chunks:
+            for page, offset, content, embedding in chunks:
                 connection.execute(
                     """
-                    INSERT INTO chunks (paper_id, user_id, page, content, embedding)
-                    VALUES (%s, %s, %s, %s, %s::vector)
+                    INSERT INTO chunks (paper_id, user_id, page, page_offset, content, embedding)
+                    VALUES (%s, %s, %s, %s, %s, %s::vector)
                     """,
-                    (paper_id, user_id, page, content, _vector_literal(embedding)),
+                    (paper_id, user_id, page, offset, content, _vector_literal(embedding)),
                 )
         connection.execute(
             """
@@ -401,12 +402,16 @@ def search_keyword_passages(
     terms: list[str],
 ) -> list[PassageHit]:
     """在同一个片段内逐词做大小写不敏感的字面匹配。"""
+    return _read_passage_hits(database_url, *keyword_passage_query(user_id, terms))
+
+
+def keyword_passage_query(user_id: str, terms: list[str]) -> tuple[str, dict[str, object]]:
+    """返回检索和执行计划共用的参数化语句。"""
     patterns = []
     for term in terms:
         escaped = term.replace("\\", r"\\").replace("%", r"\%").replace("_", r"\_")
         patterns.append(f"%{escaped}%")
-    return _read_passage_hits(
-        database_url,
+    return (
         f"""
         SELECT {_PASSAGE_COLUMNS}
         {_READY_PASSAGES}
@@ -424,10 +429,19 @@ def search_vector_passages(
     embedding: list[float],
     *,
     paper_ids: list[str] | None = None,
+    limit: int = _SEARCH_LIMIT,
 ) -> list[PassageHit]:
     """在用户已入库的片段内按余弦距离检索。"""
-    return _read_passage_hits(
-        database_url,
+    query, params = vector_passage_query(user_id, embedding, paper_ids)
+    params["limit"] = limit
+    return _read_passage_hits(database_url, query, params)
+
+
+def vector_passage_query(
+    user_id: str, embedding: list[float], paper_ids: list[str] | None = None,
+) -> tuple[str, dict[str, object]]:
+    """保留线上向量检索的筛选、排序和参数。"""
+    return (
         f"""
         WITH scored AS (
             SELECT {_PASSAGE_COLUMNS},

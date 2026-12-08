@@ -37,7 +37,12 @@ def store_passages(client, database_url, token, filename, chunks):
             "SELECT user_id, content_sha256 FROM ingest_tasks WHERE id = %s", (file_id,)
         ).fetchone()
     paper_id = store_paper(
-        database_url, file_id, str(user_id), filename, digest, chunks
+        database_url,
+        file_id,
+        str(user_id),
+        filename,
+        digest,
+        [(p, None, text, v) for p, text, v in chunks],
     )
     assert paper_id
     return file_id, paper_id

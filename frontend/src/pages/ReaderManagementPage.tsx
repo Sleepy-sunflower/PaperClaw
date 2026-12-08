@@ -415,6 +415,11 @@ function ConfigurationForm({
     onSave({
       name,
       role_prompt: prompt,
+      ...((agent.question_templates || original?.question_templates) && {
+        question_templates: (agent.question_templates ?? [])
+          .map((text) => text.trim())
+          .filter(Boolean),
+      }),
       skill_ids: agent.skill_ids,
       ...(!scopeUnchanged && {
         scope_mode: agent.scope_mode,
@@ -458,6 +463,57 @@ function ConfigurationForm({
         </label>
         {editor.kind === "agents" && (
           <>
+            <fieldset className="management-bindings">
+              <legend>问题模板（可选，最多五个）</legend>
+              {(agent.question_templates ?? []).map(
+                (text, index, templates) => (
+                  <div key={index} className="reader-template-row">
+                    <textarea
+                      aria-label={`问题模板 ${index + 1}`}
+                      rows={2}
+                      value={text}
+                      onChange={(event) =>
+                        setAgent({
+                          ...agent,
+                          question_templates: templates.map((old, i) =>
+                            i === index ? event.target.value : old,
+                          ),
+                        })
+                      }
+                    />
+                    <button
+                      type="button"
+                      aria-label={`移除问题模板 ${index + 1}`}
+                      onClick={() =>
+                        setAgent({
+                          ...agent,
+                          question_templates: templates.filter(
+                            (_, i) => i !== index,
+                          ),
+                        })
+                      }
+                    >
+                      移除
+                    </button>
+                  </div>
+                ),
+              )}
+              <button
+                type="button"
+                disabled={(agent.question_templates?.length ?? 0) >= 5}
+                onClick={() =>
+                  setAgent({
+                    ...agent,
+                    question_templates: [
+                      ...(agent.question_templates ?? []),
+                      "",
+                    ],
+                  })
+                }
+              >
+                添加问题模板
+              </button>
+            </fieldset>
             <fieldset className="management-bindings">
               <legend>绑定 Skill</legend>
               {collection.skills.length ? (

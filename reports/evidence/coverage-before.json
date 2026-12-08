@@ -1,0 +1,28 @@
+{
+  "backend/app/config.py": {
+    "covered": 34,
+    "total": 39,
+    "missing": [
+      32,
+      33,
+      47,
+      48,
+      49
+    ]
+  },
+  "backend/app/api/auth.py": {
+    "covered": 9,
+    "total": 9,
+    "missing": []
+  },
+  "backend/app/api/responses.py": {
+    "covered": 8,
+    "total": 8,
+    "missing": []
+  },
+  "backend/app/services/passwords.py": {
+    "covered": 20,
+    "total": 20,
+    "missing": []
+  }
+}

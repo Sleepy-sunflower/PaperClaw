@@ -26,6 +26,7 @@ class SkillRecord(TypedDict):
 class AgentChanges(TypedDict, total=False):
     name: str
     role_prompt: str
+    question_templates: list[str]
     scope_mode: ScopeMode
     skill_ids: list[str]
     paper_ids: list[str]
@@ -35,6 +36,7 @@ class AgentRecord(TypedDict):
     id: str
     name: str
     role_prompt: str
+    question_templates: list[str]
     scope_mode: ScopeMode
     is_default: bool
     skill_ids: list[str]
@@ -58,7 +60,7 @@ class SkillInUse(Exception):
 
 
 _AGENT_FIELDS = """
-    SELECT a.id, a.name, a.role_prompt, a.scope_mode, a.is_default,
+    SELECT a.id, a.name, a.role_prompt, a.scope_mode, a.is_default, a.question_templates,
            ARRAY[a.skill_id] || ARRAY(
                SELECT s.skill_id FROM agent_skills AS s
                WHERE s.user_id = a.user_id AND s.agent_id = a.id ORDER BY s.position
@@ -208,18 +210,19 @@ def save_agent(
             fields = (
                 values["name"],
                 values["role_prompt"],
+                values["question_templates"],
                 values["scope_mode"],
                 values["skill_ids"][0],
             )
             if agent_id is None:
                 agent_id = str(uuid4())
                 connection.execute(
-                    "INSERT INTO agents (name, role_prompt, scope_mode, skill_id, user_id, id) VALUES (%s, %s, %s, %s, %s, %s)",
+                    "INSERT INTO agents (name, role_prompt, question_templates, scope_mode, skill_id, user_id, id) VALUES (%s, %s, %s, %s, %s, %s, %s)",
                     (*fields, user_id, agent_id),
                 )
             else:
                 connection.execute(
-                    "UPDATE agents SET name = %s, role_prompt = %s, scope_mode = %s, skill_id = %s WHERE user_id = %s AND id = %s",
+                    "UPDATE agents SET name = %s, role_prompt = %s, question_templates = %s, scope_mode = %s, skill_id = %s WHERE user_id = %s AND id = %s",
                     (*fields, user_id, agent_id),
                 )
             if skills_changed:

@@ -1,0 +1,3 @@
+paperclaw.sh text eol=lf
+tools/startup-python.lock text eol=lf
+paperclaw.cmd text eol=crlf
